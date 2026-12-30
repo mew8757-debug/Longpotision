@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>RS·옵션 라이브</title>
+<script src="seed.js"></script>
+<style>
+  :root {
+    --ground: #F6F7F9;
+    --card: #FFFFFF;
+    --fill: #F3F4F6;
+    --text: #111214;
+    --quiet: #6B7078;
+    --faint: #9AA0A8;
+    --key: #111214;
+    --on-key: #FFFFFF;
+    --up: #D92D20;
+    --up-bg: rgba(217, 45, 32, 0.10);
+    --down: #1570EF;
+    --down-bg: rgba(21, 112, 239, 0.10);
+    --good: #067647;
+    --good-bg: rgba(6, 118, 71, 0.12);
+    --warn: #B54708;
+    --warn-bg: rgba(181, 71, 8, 0.12);
+    --purple: #6941C6;
+    --purple-bg: rgba(105, 65, 198, 0.11);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #101114;
+      --card: #1B1D22;
+      --fill: rgba(255, 255, 255, 0.08);
+      --text: #F4F5F7;
+      --quiet: #B6BAC4;
+      --faint: #7E8490;
+      --key: #F4F5F7;
+      --on-key: #111214;
+      --up: #FF6B61;
+      --up-bg: rgba(255, 107, 97, 0.16);
+      --down: #5BA4FF;
+      --down-bg: rgba(91, 164, 255, 0.16);
+      --good: #3CCB7F;
+      --good-bg: rgba(60, 203, 127, 0.16);
+      --warn: #F79009;
+      --warn-bg: rgba(247, 144, 9, 0.16);
+      --purple: #B692F6;
+      --purple-bg: rgba(182, 146, 246, 0.16);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    -webkit-tap-highlight-color: transparent;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 14px 16px 0; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .title-block h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+  .asof { margin-top: 3px; font-size: 12px; color: var(--quiet); }
+  .btn-refresh {
+    appearance: none; border: 0; background: var(--key); color: var(--on-key);
+    font-size: 13px; font-weight: 600; height: 44px; padding: 0 16px; border-radius: 999px; flex-shrink: 0;
+  }
+  .btn-refresh:disabled { opacity: 0.55; }
+  .tabs, .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .tabs { padding-bottom: 4px; margin-bottom: 14px; }
+  .chips { margin-bottom: 10px; }
+  .tabs::-webkit-scrollbar, .chips::-webkit-scrollbar { display: none; }
+  .tab {
+    appearance: none; border: 0; background: var(--fill); color: var(--quiet);
+    font-size: 13px; font-weight: 600; height: 44px; padding: 0 15px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+  }
+  .tab.active { background: var(--key); color: var(--on-key); }
+  .chip {
+    appearance: none; border: 0; background: var(--fill); color: var(--quiet);
+    font-size: 12.5px; font-weight: 600; height: 36px; padding: 0 12px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+  }
+  .chip.active { background: var(--key); color: var(--on-key); }
+  .card { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 12px; }
+  .card h2 { margin: 0 0 10px; font-size: 16px; font-weight: 700; }
+  .summary-text { font-size: 13.5px; line-height: 1.55; margin: 0; }
+  .search-row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .search-row input {
+    appearance: none; border: 0; background: var(--card); color: var(--text);
+    font-size: 14px; height: 46px; border-radius: 14px; padding: 0 14px; flex: 1; min-width: 0; outline: none;
+  }
+  .search-row button {
+    appearance: none; border: 0; background: var(--fill); color: var(--text);
+    font-size: 13px; font-weight: 600; height: 46px; padding: 0 16px; border-radius: 14px; flex-shrink: 0;
+  }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: right; color: var(--quiet); font-weight: 600; font-size: 11.5px; padding: 6px 6px 8px; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  td { padding: 10px 6px; text-align: right; vertical-align: middle; white-space: nowrap; }
+  .tk-main { display: flex; flex-direction: column; gap: 2px; min-width: 108px; white-space: normal; }
+  .tk-sym { font-weight: 700; font-size: 13.5px; }
+  .tk-name { font-size: 11.5px; color: var(--quiet); }
+  .up { color: var(--up); font-weight: 600; }
+  .down { color: var(--down); font-weight: 600; }
+  .flat { color: var(--quiet); }
+  .rs-pill { display: inline-block; min-width: 30px; text-align: center; padding: 3px 6px; border-radius: 8px; font-size: 12px; font-weight: 700; }
+  .rs-hi { background: var(--good-bg); color: var(--good); }
+  .rs-mid { background: var(--fill); color: var(--text); }
+  .rs-lo { background: var(--down-bg); color: var(--down); }
+  .tag { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; background: var(--fill); color: var(--quiet); margin-left: 4px; }
+  .tag.theme { background: var(--purple-bg); color: var(--purple); }
+  .tag.good { background: var(--good-bg); color: var(--good); }
+  .tag.warn { background: var(--warn-bg); color: var(--warn); }
+  .idx-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .idx-tile { background: var(--fill); border-radius: 14px; padding: 12px; }
+  .idx-name { font-size: 12px; color: var(--quiet); font-weight: 600; }
+  .idx-val { font-size: 18px; font-weight: 700; margin-top: 4px; }
+  .idx-chg { font-size: 12px; margin-top: 3px; font-weight: 600; }
+  .bar-row { margin-bottom: 11px; }
+  .bar-top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; gap: 8px; }
+  .bar-track { height: 7px; background: var(--fill); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; background: var(--key); }
+  .opt-box, .pick-card, .sc-row { background: var(--fill); border-radius: 14px; padding: 13px; margin-bottom: 10px; }
+  .opt-title { font-size: 13.5px; font-weight: 700; margin-bottom: 6px; }
+  .opt-body { font-size: 12.5px; line-height: 1.55; }
+  .pick-head, .sc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 5px; }
+  .pick-name, .sc-name { font-size: 14px; font-weight: 700; }
+  .pick-price { font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+  .pick-meta, .sc-sub { font-size: 12px; color: var(--quiet); line-height: 1.5; margin-top: 3px; }
+  .stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .stat-tile { background: var(--fill); border-radius: 14px; padding: 11px 8px; text-align: center; }
+  .stat-lbl { font-size: 11px; color: var(--quiet); font-weight: 600; }
+  .stat-val { font-size: 17px; font-weight: 700; margin-top: 3px; }
+  .detail-box { background: var(--fill); border-radius: 14px; padding: 12px 14px; margin-top: 10px; font-size: 12.5px; line-height: 1.55; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .action-btn, .btn-mini {
+    appearance: none; border: 0; font-size: 12.5px; font-weight: 600; height: 38px; padding: 0 14px; border-radius: 10px;
+  }
+  .action-btn { background: var(--key); color: var(--on-key); }
+  .action-btn.ghost, .btn-mini { background: var(--card); color: var(--text); }
+  .status-msg { font-size: 12.5px; color: var(--quiet); margin: 6px 0 10px; }
+  .watch-row { display: flex; align-items: center; justify-content: space-between; padding: 11px 0; }
+  .hide { display: none !important; }
+  .empty { font-size: 13px; color: var(--quiet); padding: 16px 0; text-align: center; }
+  .up-list { margin: 0; padding: 0; list-style: none; }
+  .up-list li { padding: 8px 0; font-size: 13px; line-height: 1.45; }
+  .up-date { font-weight: 700; margin-right: 6px; }
+  .up-note { color: var(--quiet); font-size: 12px; display: block; margin-top: 2px; }
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 90;
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  .modal-sheet {
+    background: var(--card); width: 100%; max-width: 680px; border-radius: 22px 22px 0 0;
+    padding: 16px 16px calc(22px + env(safe-area-inset-bottom)); max-height: 92vh; overflow-y: auto;
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+  .modal-title { font-size: 18px; font-weight: 700; }
+  .modal-close { appearance: none; border: 0; background: var(--fill); color: var(--text); font-size: 13px; font-weight: 600; height: 38px; padding: 0 13px; border-radius: 999px; }
+  .chart-legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--quiet); margin: 6px 0 8px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .chart-svg-box { width: 100%; background: var(--fill); border-radius: 14px; padding: 8px 4px 4px; touch-action: pan-y; }
+  .chart-svg-box svg { width: 100%; height: auto; display: block; }
+  .chart-readout { font-size: 12px; color: var(--quiet); margin-top: 8px; min-height: 18px; line-height: 1.4; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="title-block">
+      <h1>RS·옵션 라이브</h1>
+      <div class="asof" id="asof">불러오는 중...</div>
+    </div>
+    <button class="btn-refresh" id="btnRefresh" type="button">실시간 갱신</button>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="rs" type="button">RS 랭킹</button>
+    <button class="tab" data-tab="sector" type="button">지수·섹터</button>
+    <button class="tab" data-tab="options" type="button">옵션 수급</button>
+    <button class="tab" data-tab="binance" type="button">바이낸스 롱</button>
+    <button class="tab" data-tab="watch" type="button">워치리스트</button>
+  </nav>
+
+  <div id="statusBar" class="status-msg hide"></div>
+
+  <section id="tab-rs">
+    <div class="search-row">
+      <input id="tickerInput" type="text" placeholder="티커 실시간 검색 (예: MSTR, PLTR, QQQ)" autocapitalize="characters">
+      <button id="btnSearch" type="button">조회</button>
+    </div>
+    <div id="searchResult" class="card hide"></div>
+    <div class="card">
+      <div class="chips" id="filterChips">
+        <button class="chip active" data-filter="all" type="button">전체</button>
+        <button class="chip" data-filter="stock" type="button">주요 종목</button>
+        <button class="chip" data-filter="sector" type="button">섹터·테마</button>
+        <button class="chip" data-filter="watch" type="button">워치리스트</button>
+      </div>
+      <div class="chips" id="sortChips">
+        <button class="chip active" data-sort="rs_d1" type="button">당일 RS ↓</button>
+        <button class="chip" data-sort="rs_prev" type="button">전일 RS ↓</button>
+        <button class="chip" data-sort="rs_1m" type="button">1M RS ↓</button>
+        <button class="chip" data-sort="rs_3m" type="button">3M RS ↓</button>
+        <button class="chip" data-sort="chg" type="button">등락률 ↓</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>종목 / 섹터</th><th>등락</th><th>당일</th><th>전일</th><th>1M</th><th>3M</th></tr></thead>
+          <tbody id="rsBody"></tbody>
+        </table>
+      </div>
+      <div id="rowDetail" class="detail-box hide"></div>
+    </div>
+  </section>
+
+  <section id="tab-sector" class="hide">
+    <div class="card"><h2>시장 요약</h2><p class="summary-text" id="mktSummary"></p></div>
+    <div class="card"><h2>주요 지수</h2><div class="idx-grid" id="idxGrid"></div></div>
+    <div class="card"><h2>섹터·테마 RS 강도 (당일)</h2><div id="sectorBars"></div></div>
+    <div class="card"><h2>향후 주요 일정</h2><ul class="up-list" id="upcomingList"></ul></div>
+  </section>
+
+  <section id="tab-options" class="hide">
+    <div class="card"><h2>SPX · NDX · QQQ 옵션 수급</h2><div id="optionsContent"></div></div>
+  </section>
+
+  <section id="tab-binance" class="hide">
+    <div class="card">
+      <h2>바이낸스 롱 성적표</h2>
+      <div class="asof" id="scAsOf" style="margin-bottom:10px;"></div>
+      <div class="stat-grid" id="scStats"></div>
+      <div id="scStocks"></div>
+    </div>
+    <div class="card">
+      <h2>최신 바이낸스 미국주식 롱 후보</h2>
+      <div class="asof" id="binanceAsOf" style="margin-bottom:10px;"></div>
+      <div id="binancePicks"></div>
+    </div>
+  </section>
+
+  <section id="tab-watch" class="hide">
+    <div class="card">
+      <h2>내 워치리스트</h2>
+      <p class="summary-text" style="color:var(--quiet);margin-bottom:10px;">추가한 티커는 폰에 저장돼 ‘실시간 갱신’할 때 같이 RS를 계산해요.</p>
+      <div class="search-row" style="margin-bottom:6px;">
+        <input id="watchInput" type="text" placeholder="추가할 티커 입력 (예: SOXL, RGTI)" autocapitalize="characters">
+        <button id="btnAddWatch" type="button">추가</button>
+      </div>
+      <div id="watchList"></div>
+    </div>
+  </section>
+</div>
+
+<div id="chartModal" class="modal-bg hide" role="dialog" aria-modal="true">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <div><div class="modal-title" id="cmTitle">-</div><div class="asof" id="cmSub">-</div></div>
+      <button class="modal-close" id="cmClose" type="button">닫기</button>
+    </div>
+    <div class="chips" id="cmRange">
+      <button class="chip" data-days="63" type="button">3개월</button>
+      <button class="chip active" data-days="120" type="button">6개월</button>
+      <button class="chip" data-days="250" type="button">1년</button>
+    </div>
+    <div class="chart-legend">
+      <span><span class="dot" style="background:#F59E0B"></span>MA20</span>
+      <span><span class="dot" style="background:#10B981"></span>MA50</span>
+      <span><span class="dot" style="background:#8B5CF6"></span>MA200</span>
+      <span style="margin-left:auto;">봉 터치 시 시세 표시</span>
+    </div>
+    <div class="chart-svg-box" id="cmSvgBox"><div class="empty">차트 불러오는 중...</div></div>
+    <div class="chart-readout" id="cmReadout"></div>
+  </div>
+</div>
+
+<script>
+const INDICES = [
+  ["^GSPC","S&P 500"],["^IXIC","나스닥 종합"],["^DJI","다우존스"],["^RUT","러셀 2000"],
+  ["^NDX","나스닥 100"],["^SOX","필라델피아 반도체"],["^VIX","VIX 변동성"],["^TNX","미 10년물 금리"]
+];
+const SECTORS = [
+  ["BUG","사이버보안",true],["IGV","소프트웨어",true],["QTUM","양자컴퓨터",true],["SMH","반도체",true],
+  ["XLK","기술",false],["XLV","헬스케어",false],["XLY","임의소비재",false],["XLF","금융",false],
+  ["XLI","산업재",false],["XLE","에너지",false],["XLP","필수소비재",false],["XLRE","부동산",false],
+  ["XLC","커뮤니케이션",false],["XLU","유틸리티",false],["XLB","소재",false]
+];
+const STOCKS = [
+  ["ARQQ","아킷 퀀텀"],["IONQ","아이온큐"],["OKTA","옥타"],["DDOG","데이터독"],["ZS","질스케일러"],
+  ["CRWD","크라우드스트라이크"],["FTNT","포티넷"],["PANW","팔로알토 네트웍스"],["PLTR","팔란티어"],
+  ["TSLA","테슬라"],["MSFT","마이크로소프트"],["AMZN","아마존"],["AMD","AMD"],["AAPL","애플"],
+  ["AVGO","브로드컴"],["GOOGL","알파벳"],["MU","마이크론"],["META","메타"],["NVDA","엔비디아"],
+  ["LRCX","램리서치"],["COIN","코인베이스"]
+];
+const WATCH_PREFIX = "rs_watch_";
+const CACHE_KEY = "rs_live_cache_v1";
+
+let state = {
+  market: null, binance: null, scorecard: null,
+  filter: "all", sort: "rs_d1", selectedTicker: null, chartTicker: null, chartDays: 120
+};
+
+function nativeGetJson(url) {
+  if (window.AndroidHttp && typeof window.AndroidHttp.get === "function") {
+    const txt = window.AndroidHttp.get(url);
+    if (!txt) return null;
+    try { return JSON.parse(txt); } catch (e) { return null; }
+  }
+  return null;
+}
+function fetchYahoo(sym, range = "1y") {
+  for (const host of ["query1", "query2"]) {
+    const d = nativeGetJson(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=${range}&interval=1d`);
+    const r0 = d && d.chart && d.chart.result && d.chart.result[0];
+    if (r0) return r0;
+  }
+  return null;
+}
+function parseSeries(r0) {
+  const ts = r0.timestamp || [];
+  const q = ((r0.indicators || {}).quote || [{}])[0] || {};
+  const dates = [], o = [], h = [], l = [], c = [], v = [];
+  for (let i = 0; i < Math.min(ts.length, (q.close || []).length); i++) {
+    if (q.close[i] == null || q.open[i] == null || q.high[i] == null || q.low[i] == null) continue;
+    const dt = new Date(ts[i] * 1000);
+    const yy = String(dt.getFullYear()).slice(-2);
+    const mm = String(dt.getMonth() + 1).padStart(2, "0");
+    const dd = String(dt.getDate()).padStart(2, "0");
+    dates.push(`${yy}.${mm}.${dd}`);
+    o.push(+q.open[i].toFixed(2));
+    h.push(+q.high[i].toFixed(2));
+    l.push(+q.low[i].toFixed(2));
+    c.push(+q.close[i].toFixed(2));
+    v.push(q.volume && q.volume[i] ? q.volume[i] : 0);
+  }
+  return { dates, o, h, l, c, v, meta: r0.meta || {} };
+}
+function maSeries(arr, win) {
+  const out = [];
+  let sum = 0;
+  for (let i = 0; i < arr.length; i++) {
+    sum += arr[i];
+    if (i >= win) sum -= arr[i - win];
+    out.push(i >= win - 1 ? +(sum / win).toFixed(2) : null);
+  }
+  return out;
+}
+function relRet(s) {
+  const n = s.c.length;
+  const last = s.meta.regularMarketPrice || s.c[n - 1];
+  const p1 = s.c[n - 2] || last;
+  const p2 = s.c[n - 3] || p1;
+  const m1 = s.c[Math.max(0, n - 22)];
+  const m3 = s.c[Math.max(0, n - 64)];
+  return {
+    last, prev: p1,
+    d1: (last / p1 - 1) * 100,
+    prevD: (p1 / p2 - 1) * 100,
+    m1: (last / m1 - 1) * 100,
+    m3: (last / m3 - 1) * 100
+  };
+}
+function pctRank(val, spyVal, pool) {
+  if (!pool.length) return 50;
+  const diff = val - spyVal;
+  let below = 0, eq = 0;
+  for (const x of pool) { if (x < diff) below++; else if (x === diff) eq++; }
+  return Math.max(1, Math.min(99, Math.round(((below + 0.5 * eq) / pool.length) * 100)));
+}
+function getWatchlist() {
+  const out = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(WATCH_PREFIX) && localStorage.getItem(k) === "1") out.push(k.slice(WATCH_PREFIX.length));
+  }
+  return out.sort();
+}
+function addWatch(sym) {
+  const s = (sym || "").trim().toUpperCase();
+  if (!s || !/^[A-Z0-9.\-^]{1,10}$/.test(s)) return false;
+  localStorage.setItem(WATCH_PREFIX + s, "1");
+  return true;
+}
+function removeWatch(sym) { localStorage.removeItem(WATCH_PREFIX + sym); }
+function isWatched(sym) { return localStorage.getItem(WATCH_PREFIX + sym) === "1"; }
+function showStatus(msg) {
+  const el = document.getElementById("statusBar");
+  if (!msg) { el.classList.add("hide"); return; }
+  el.textContent = msg; el.classList.remove("hide");
+}
+function chgClass(v) { return v > 0 ? "up" : (v < 0 ? "down" : "flat"); }
+function fmtPct(v) { return (v == null || Number.isNaN(v)) ? "-" : (v > 0 ? "+" : "") + Number(v).toFixed(2) + "%"; }
+function rsBadge(v) { return `<span class="rs-pill ${v >= 75 ? "rs-hi" : (v <= 30 ? "rs-lo" : "rs-mid")}">${v}</span>`; }
+function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function findName(sym) {
+  const s = SECTORS.find(x => x[0] === sym); if (s) return s[1];
+  const t = STOCKS.find(x => x[0] === sym); if (t) return t[1];
+  return sym;
+}
+
+function renderRS() {
+  const rows = ((state.market && state.market.rows) || []).slice();
+  const watch = new Set(getWatchlist());
+  const filtered = rows.filter(r => {
+    if (state.filter === "stock") return r.kind === "stock" || r.kind === "watch";
+    if (state.filter === "sector") return r.kind === "sector" || r.kind === "theme";
+    if (state.filter === "watch") return watch.has(r.ticker);
+    return true;
+  }).sort((a, b) => (b[state.sort] ?? -999) - (a[state.sort] ?? -999));
+
+  const body = document.getElementById("rsBody");
+  if (!filtered.length) {
+    body.innerHTML = `<tr><td colspan="6" class="empty">${state.filter === "watch" ? "워치리스트에 담긴 티커가 없어요." : "표시할 데이터가 없어요."}</td></tr>`;
+    return;
+  }
+  body.innerHTML = filtered.map(r => {
+    const tag = r.kind === "theme" ? `<span class="tag theme">테마</span>` : (r.kind === "sector" ? `<span class="tag">섹터</span>` : "");
+    const p = r.price != null ? ` · $${r.price}` : "";
+    return `<tr data-tk="${esc(r.ticker)}">
+      <td><div class="tk-main"><span class="tk-sym">${esc(r.ticker)}${tag}</span><span class="tk-name">${esc(r.name)}${p}</span></div></td>
+      <td class="${chgClass(r.chg)}">${fmtPct(r.chg)}</td>
+      <td>${rsBadge(r.rs_d1)}</td><td>${rsBadge(r.rs_prev)}</td><td>${rsBadge(r.rs_1m)}</td><td>${rsBadge(r.rs_3m)}</td>
+    </tr>`;
+  }).join("");
+  body.querySelectorAll("tr").forEach(tr => tr.addEventListener("click", () => {
+    const tk = tr.dataset.tk;
+    const item = rows.find(x => x.ticker === tk);
+    const box = document.getElementById("rowDetail");
+    if (!item) return;
+    if (state.selectedTicker === tk && !box.classList.contains("hide")) { box.classList.add("hide"); state.selectedTicker = null; return; }
+    state.selectedTicker = tk;
+    const w = isWatched(tk);
+    box.innerHTML = `
+      <div><strong>${esc(item.name)} (${esc(item.ticker)})</strong> ${item.trend ? `<span class="tag ${item.trend === "정배열" || item.trend === "상승권" ? "good" : ""}">${esc(item.trend)}</span>` : ""}</div>
+      ${item.ma20 ? `<div>MA20 $${item.ma20} · MA50 $${item.ma50}${item.ma200 ? ` · MA200 $${item.ma200}` : ""}</div>` : ""}
+      ${item.reason ? `<div style="margin-top:4px;color:var(--quiet);">${esc(item.reason)}</div>` : ""}
+      <div class="btn-row">
+        <button class="action-btn" id="btnOpenChart" type="button">일봉 차트 보기</button>
+        <button class="action-btn ghost" id="btnToggleWatch" type="button">${w ? "워치리스트 제거" : "워치리스트 추가"}</button>
+      </div>`;
+    box.classList.remove("hide");
+    document.getElementById("btnOpenChart").onclick = () => openChart(tk);
+    document.getElementById("btnToggleWatch").onclick = () => { if (isWatched(tk)) removeWatch(tk); else addWatch(tk); renderWatch(); renderRS(); box.classList.add("hide"); };
+  }));
+}
+
+function renderSector() {
+  const m = state.market || {};
+  document.getElementById("mktSummary").textContent = m.summary || "최신 요약이 없습니다.";
+  document.getElementById("idxGrid").innerHTML = (m.indices || []).map(i => {
+    const neg = String(i.change || "").includes("-");
+    const pos = String(i.change || "").includes("+");
+    return `<div class="idx-tile"><div class="idx-name">${esc(i.name)}</div><div class="idx-val">${esc(i.close)}</div><div class="idx-chg ${pos && !neg ? "up" : (neg ? "down" : "flat")}">${esc(i.change)}</div></div>`;
+  }).join("");
+  const sec = (m.rows || []).filter(r => r.kind === "sector" || r.kind === "theme").sort((a, b) => b.rs_d1 - a.rs_d1);
+  document.getElementById("sectorBars").innerHTML = sec.map(s => `
+    <div class="bar-row"><div class="bar-top"><span><strong>${esc(s.ticker)}</strong> ${esc(s.name)}</span><span><span class="${chgClass(s.chg)}">${fmtPct(s.chg)}</span> · RS ${s.rs_d1}</span></div>
+    <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, s.rs_d1)}%"></div></div></div>`).join("");
+  const up = m.upcoming || [];
+  document.getElementById("upcomingList").innerHTML = up.length ? up.map(u => `<li><span class="up-date">${esc(u.date)}</span>${esc(u.event)}<span class="up-note">${esc(u.note)}</span></li>`).join("") : `<li class="empty">일정 없음</li>`;
+}
+
+function renderOptions() {
+  const opt = (state.market || {}).options_flow;
+  document.getElementById("optionsContent").innerHTML = opt ? `
+    <div class="opt-box"><div class="opt-title">SPX (S&amp;P 500)</div><div class="opt-body">${esc(opt.spx)}</div></div>
+    <div class="opt-box"><div class="opt-title">NDX · QQQ</div><div class="opt-body">${esc(opt.ndx_qqq)}</div></div>
+    ${opt.note ? `<div class="opt-box"><div class="opt-title">핵심 해석</div><div class="opt-body">${esc(opt.note)}</div></div>` : ""}` : `<div class="empty">옵션 수급 데이터가 없어요.</div>`;
+}
+
+function renderBinance() {
+  const sc = state.scorecard;
+  if (sc && sc.stocks) {
+    const sm = sc.summary || {};
+    document.getElementById("scAsOf").textContent = `${sc.updatedDate} 기준 · 종가 ${sc.latestCloseDate} (SPY $${sc.spyLatest ?? "-"})`;
+    document.getElementById("scStats").innerHTML = `
+      <div class="stat-tile"><div class="stat-lbl">종목 승률</div><div class="stat-val up">${sm.winRate ?? "-"}%</div><div class="stat-lbl">${sm.winCount ?? 0}승 ${sm.lossCount ?? 0}패</div></div>
+      <div class="stat-tile"><div class="stat-lbl">평균 수익률</div><div class="stat-val ${chgClass(sm.avgRet)}">${fmtPct(sm.avgRet)}</div><div class="stat-lbl">전체 ${sm.allCallsCount ?? 0}회</div></div>
+      <div class="stat-tile"><div class="stat-lbl">SPY 초과승률</div><div class="stat-val">${sm.spyWinRate ?? "-"}%</div><div class="stat-lbl">${sm.spyWinCount ?? 0}승 ${sm.spyLossCount ?? 0}패</div></div>`;
+    document.getElementById("scStocks").innerHTML = sc.stocks.map(s => `
+      <div class="sc-row"><div class="sc-top"><div><span class="sc-name">${esc(s.nameKo)} (${esc(s.ticker)})</span><span class="tag ${s.status === "active" ? "good" : "warn"}">${esc(s.statusLabel)}</span></div><div class="${chgClass(s.ret)}">${fmtPct(s.ret)}</div></div>
+      <div class="sc-sub">첫 추천 ${esc(s.firstRec)} ($${s.entryPrice}) → $${s.latestPrice} · SPY ${fmtPct(s.spyRet)} · 알파 <strong class="${chgClass(s.alpha)}">${fmtPct(s.alpha)}</strong></div>
+      <div class="btn-row"><button class="btn-mini" data-chart="${esc(s.ticker)}" type="button">일봉 차트</button></div></div>`).join("");
+    document.getElementById("scStocks").querySelectorAll("[data-chart]").forEach(b => b.onclick = () => openChart(b.dataset.chart));
+  }
+  const b = state.binance;
+  document.getElementById("binanceAsOf").textContent = b ? b.as_of : "데이터 없음";
+  document.getElementById("binancePicks").innerHTML = (b && b.picks && b.picks.length) ? b.picks.map(p => {
+    const rs = p.rs || {};
+    const tk = String(p.symbol || "").replace(/USDT$/i, "");
+    return `<div class="pick-card"><div class="pick-head"><div class="pick-name">${esc(p.name)}</div><div class="pick-price">${esc(p.price)}</div></div>
+      <div class="pick-meta"><strong>RS</strong> · 3M ${esc(rs["3m"] || "-")} · 1M ${esc(rs["1m"] || "-")} · 1W ${esc(rs["1w"] || "-")}</div>
+      <div class="pick-meta"><strong>추세</strong> · ${esc(p.slope120)}</div>
+      <div class="pick-meta"><strong>패턴</strong> · ${esc(String(p.pattern || "").slice(0, 180))}…</div>
+      <div class="btn-row"><button class="btn-mini" data-chart="${esc(tk)}" type="button">일봉 차트</button></div></div>`;
+  }).join("") : `<div class="empty">최신 롱 추천이 없어요.</div>`;
+  document.getElementById("binancePicks").querySelectorAll("[data-chart]").forEach(b => b.onclick = () => openChart(b.dataset.chart));
+}
+
+function renderWatch() {
+  const list = getWatchlist();
+  const el = document.getElementById("watchList");
+  el.innerHTML = list.length ? list.map(sym => `<div class="watch-row"><strong>${esc(sym)}</strong><div style="display:flex;gap:6px;"><button class="chip" data-wc="${esc(sym)}" type="button">차트</button><button class="chip" data-del="${esc(sym)}" type="button">삭제</button></div></div>`).join("") : `<div class="empty">추가한 티커가 없어요.</div>`;
+  el.querySelectorAll("[data-wc]").forEach(b => b.onclick = () => openChart(b.dataset.wc));
+  el.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { removeWatch(b.dataset.del); renderWatch(); renderRS(); });
+}
+
+function renderAll() {
+  document.getElementById("asof").textContent = (state.market && state.market.as_of) || "기본 데이터";
+  renderRS(); renderSector(); renderOptions(); renderBinance(); renderWatch();
+}
+
+function doRefresh() {
+  const btn = document.getElementById("btnRefresh");
+  btn.disabled = true; btn.textContent = "갱신 중...";
+  showStatus("야후 파이낸스에서 직접 시세와 RS 백분위를 계산하고 있어요…");
+  setTimeout(() => {
+    try {
+      const spyRaw = fetchYahoo("SPY", "1y");
+      if (!spyRaw) { showStatus("야후 파이낸스 연결에 실패했어요. 인터넷 상태를 확인해 주세요."); return; }
+      const spy = relRet(parseSeries(spyRaw));
+      const extras = getWatchlist().filter(s => !SECTORS.some(x => x[0] === s) && !STOCKS.some(x => x[0] === s));
+      const indicesOut = [];
+      for (const [sym, label] of INDICES) {
+        const r0 = fetchYahoo(sym, "1mo"); if (!r0) continue;
+        const rr = relRet(parseSeries(r0));
+        const abs = rr.last - rr.prev;
+        indicesOut.push({
+          symbol: sym, name: label,
+          close: sym === "^TNX" ? `${rr.last.toFixed(3)}%` : rr.last.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}),
+          change: sym === "^TNX" ? `${(abs*10 >= 0 ? "+" : "")}${(abs*10).toFixed(1)}bp` : `${abs >= 0 ? "+" : ""}${abs.toFixed(2)} (${fmtPct(rr.d1)})`
+        });
+      }
+      const universe = [...SECTORS.map(x => x[0]), ...STOCKS.map(x => x[0]), ...extras];
+      const dataMap = {};
+      const pools = { d1: [], prevD: [], m1: [], m3: [] };
+      for (const sym of universe) {
+        const r0 = fetchYahoo(sym, "1y"); if (!r0) continue;
+        const s = parseSeries(r0);
+        const rr = relRet(s);
+        const ma20 = maSeries(s.c, 20).slice(-1)[0];
+        const ma50 = maSeries(s.c, 50).slice(-1)[0];
+        const ma200 = s.c.length >= 200 ? maSeries(s.c, 200).slice(-1)[0] : null;
+        dataMap[sym] = { rr, ma20, ma50, ma200 };
+        pools.d1.push(rr.d1 - spy.d1);
+        pools.prevD.push(rr.prevD - spy.prevD);
+        pools.m1.push(rr.m1 - spy.m1);
+        pools.m3.push(rr.m3 - spy.m3);
+      }
+      const rows = Object.keys(dataMap).map(sym => {
+        const { rr, ma20, ma50, ma200 } = dataMap[sym];
+        const sec = SECTORS.find(x => x[0] === sym);
+        const stk = STOCKS.find(x => x[0] === sym);
+        const kind = sec ? (sec[2] ? "theme" : "sector") : (stk ? "stock" : "watch");
+        const trend = (ma200 && rr.last > ma20 && ma20 > ma50 && ma50 > ma200) ? "정배열" :
+          ((rr.last > ma20 && rr.last > ma50) ? "상승권" : ((rr.last < ma20 && rr.last < ma50) ? "약세권" : "혼조"));
+        const old = ((state.market && state.market.rows) || []).find(x => x.ticker === sym);
+        return {
+          ticker: sym, name: findName(sym), kind, price: +rr.last.toFixed(2), chg: +rr.d1.toFixed(2),
+          rs_d1: pctRank(rr.d1, spy.d1, pools.d1), rs_prev: pctRank(rr.prevD, spy.prevD, pools.prevD),
+          rs_1m: pctRank(rr.m1, spy.m1, pools.m1), rs_3m: pctRank(rr.m3, spy.m3, pools.m3),
+          ma20, ma50, ma200, trend, reason: old ? old.reason : ""
+        };
+      }).sort((a, b) => b.rs_d1 - a.rs_d1);
+
+      const now = new Date();
+      state.market = Object.assign({}, state.market || {}, {
+        as_of: `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")} ${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")} 실시간`,
+        indices: indicesOut.length ? indicesOut : (state.market && state.market.indices) || [],
+        rows
+      });
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(state.market)); } catch (e) {}
+      renderAll();
+      showStatus("실시간 RS 백분위 갱신 완료!");
+      setTimeout(() => showStatus(""), 2200);
+    } finally {
+      btn.disabled = false; btn.textContent = "실시간 갱신";
+    }
+  }, 50);
+}
+
+function doSearch() {
+  const sym = document.getElementById("tickerInput").value.trim().toUpperCase();
+  if (!sym) return;
+  const box = document.getElementById("searchResult");
+  box.classList.remove("hide");
+  box.innerHTML = `<div class="status-msg">${esc(sym)} 조회 중...</div>`;
+  setTimeout(() => {
+    const r0 = fetchYahoo(sym, "1y");
+    const spy0 = fetchYahoo("SPY", "1y");
+    if (!r0 || !spy0) { box.innerHTML = `<div class="status-msg">${esc(sym)} 시세를 찾지 못했어요.</div>`; return; }
+    const s = parseSeries(r0), rr = relRet(s), sr = relRet(parseSeries(spy0));
+    const ma20 = maSeries(s.c, 20).slice(-1)[0], ma50 = maSeries(s.c, 50).slice(-1)[0], ma200 = s.c.length >= 200 ? maSeries(s.c, 200).slice(-1)[0] : null;
+    const est = (d, mult) => Math.max(1, Math.min(99, Math.round(50 + d * mult)));
+    const w = isWatched(sym);
+    box.innerHTML = `
+      <div class="pick-head"><strong>${esc(findName(sym))} (${esc(sym)})</strong><span class="${chgClass(rr.d1)}">$${rr.last.toFixed(2)} (${fmtPct(rr.d1)})</span></div>
+      <div class="pick-meta">RS 추정: 당일 ${rsBadge(est(rr.d1 - sr.d1, 8))} 전일 ${rsBadge(est(rr.prevD - sr.prevD, 8))} 1M ${rsBadge(est(rr.m1 - sr.m1, 2.2))} 3M ${rsBadge(est(rr.m3 - sr.m3, 2.2))}</div>
+      <div class="pick-meta">MA20 $${ma20} · MA50 $${ma50}${ma200 ? ` · MA200 $${ma200}` : ""}</div>
+      <div class="btn-row"><button class="action-btn" id="btnSC" type="button">일봉 차트 보기</button><button class="action-btn ghost" id="btnSW" type="button">${w ? "워치리스트 제거" : "워치리스트 추가"}</button></div>`;
+    document.getElementById("btnSC").onclick = () => openChart(sym);
+    document.getElementById("btnSW").onclick = () => { if (isWatched(sym)) removeWatch(sym); else addWatch(sym); renderWatch(); doSearch(); };
+  }, 30);
+}
+
+function openChart(sym, days) {
+  state.chartTicker = sym.toUpperCase();
+  state.chartDays = days || state.chartDays || 120;
+  document.getElementById("chartModal").classList.remove("hide");
+  document.getElementById("cmTitle").textContent = `${state.chartTicker} 일봉 차트`;
+  document.getElementById("cmSub").textContent = "야후 파이낸스 불러오는 중...";
+  document.getElementById("cmSvgBox").innerHTML = `<div class="empty">로딩 중...</div>`;
+  document.getElementById("cmRange").querySelectorAll(".chip").forEach(x => x.classList.toggle("active", Number(x.dataset.days) === state.chartDays));
+  setTimeout(() => {
+    const r0 = fetchYahoo(state.chartTicker, "2y");
+    if (!r0) { document.getElementById("cmSvgBox").innerHTML = `<div class="empty">차트를 불러오지 못했어요.</div>`; return; }
+    const s = parseSeries(r0);
+    const ma20 = maSeries(s.c, 20), ma50 = maSeries(s.c, 50), ma200 = maSeries(s.c, 200);
+    const start = Math.max(0, s.c.length - state.chartDays);
+    drawCandleChart({
+      ticker: state.chartTicker, name: findName(state.chartTicker),
+      dates: s.dates.slice(start), o: s.o.slice(start), h: s.h.slice(start), l: s.l.slice(start), c: s.c.slice(start), v: s.v.slice(start),
+      ma20: ma20.slice(start), ma50: ma50.slice(start), ma200: ma200.slice(start),
+      last: s.c[s.c.length - 1], chg: s.c.length >= 2 ? ((s.c[s.c.length - 1] / s.c[s.c.length - 2] - 1) * 100) : 0
+    });
+  }, 30);
+}
+
+function drawCandleChart(ch) {
+  document.getElementById("cmTitle").textContent = `${ch.name} (${ch.ticker})`;
+  document.getElementById("cmSub").innerHTML = `$${ch.last} · <span class="${chgClass(ch.chg)}">${fmtPct(ch.chg)}</span> · ${ch.dates[0]} ~ ${ch.dates[ch.dates.length - 1]}`;
+  const n = ch.c.length, W = 560, H = 290, padL = 8, padR = 52, padT = 14, padB = 56;
+  const plotW = W - padL - padR, priceH = H - padT - padB - 14, volTop = H - padB + 4, volH = 38;
+  let minP = Infinity, maxP = -Infinity, maxV = 1;
+  for (let i = 0; i < n; i++) {
+    if (ch.l[i] < minP) minP = ch.l[i]; if (ch.h[i] > maxP) maxP = ch.h[i];
+    [ch.ma20[i], ch.ma50[i], ch.ma200[i]].forEach(v => { if (v != null) { if (v < minP) minP = v; if (v > maxP) maxP = v; } });
+    if (ch.v[i] > maxV) maxV = ch.v[i];
+  }
+  const padP = (maxP - minP || 1) * 0.06; minP -= padP; maxP += padP;
+  const xOf = i => padL + (i + 0.5) * (plotW / n);
+  const yOf = p => padT + (maxP - p) / (maxP - minP) * priceH;
+  const step = plotW / n, bodyW = Math.max(1.2, Math.min(7, step * 0.66));
+  const upC = getComputedStyle(document.documentElement).getPropertyValue("--up").trim() || "#D92D20";
+  const dnC = getComputedStyle(document.documentElement).getPropertyValue("--down").trim() || "#1570EF";
+  const qC = getComputedStyle(document.documentElement).getPropertyValue("--quiet").trim() || "#6B7078";
+  let svg = `<svg viewBox="0 0 ${W} ${H}" id="candleSvg">`;
+  for (let g = 0; g <= 3; g++) {
+    const p = minP + (maxP - minP) * (g / 3), y = yOf(p);
+    svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${qC}" stroke-opacity="0.18"/>`;
+    svg += `<text x="${W - padR + 5}" y="${(y + 4).toFixed(1)}" fill="${qC}" font-size="10.5">${p.toFixed(p >= 100 ? 0 : 1)}</text>`;
+  }
+  for (let i = 0; i < n; i++) {
+    const x = xOf(i), col = ch.c[i] >= ch.o[i] ? upC : dnC;
+    const yO = yOf(ch.o[i]), yC = yOf(ch.c[i]), vh = (ch.v[i] / maxV) * volH;
+    svg += `<line x1="${x.toFixed(1)}" y1="${yOf(ch.h[i]).toFixed(1)}" x2="${x.toFixed(1)}" y2="${yOf(ch.l[i]).toFixed(1)}" stroke="${col}"/>`;
+    svg += `<rect x="${(x - bodyW/2).toFixed(1)}" y="${Math.min(yO, yC).toFixed(1)}" width="${bodyW.toFixed(1)}" height="${Math.max(1, Math.abs(yC - yO)).toFixed(1)}" fill="${col}"/>`;
+    svg += `<rect x="${(x - bodyW/2).toFixed(1)}" y="${(volTop + volH - vh).toFixed(1)}" width="${bodyW.toFixed(1)}" height="${Math.max(1, vh).toFixed(1)}" fill="${col}" fill-opacity="0.35"/>`;
+  }
+  const maPath = (arr, col) => {
+    let d = "", pen = false;
+    for (let i = 0; i < n; i++) { if (arr[i] == null) { pen = false; continue; } d += (pen ? "L" : "M") + xOf(i).toFixed(1) + "," + yOf(arr[i]).toFixed(1) + " "; pen = true; }
+    return d ? `<path d="${d}" fill="none" stroke="${col}" stroke-width="1.6"/>` : "";
+  };
+  svg += maPath(ch.ma200, "#8B5CF6") + maPath(ch.ma50, "#10B981") + maPath(ch.ma20, "#F59E0B");
+  [0, Math.floor(n/2), n-1].forEach((idx, k) => svg += `<text x="${xOf(idx).toFixed(1)}" y="${H - 4}" text-anchor="${k===0?"start":(k===2?"end":"middle")}" fill="${qC}" font-size="10.5">${ch.dates[idx]}</text>`);
+  svg += `<line id="crossLine" x1="0" y1="${padT}" x2="0" y2="${volTop + volH}" stroke="${qC}" stroke-dasharray="3,3" visibility="hidden"/></svg>`;
+  document.getElementById("cmSvgBox").innerHTML = svg;
+  const setR = i => document.getElementById("cmReadout").textContent = `${ch.dates[i]}  시 $${ch.o[i]}  고 $${ch.h[i]}  저 $${ch.l[i]}  종 $${ch.c[i]} (MA20 ${ch.ma20[i]??"-"} · 50 ${ch.ma50[i]??"-"} · 200 ${ch.ma200[i]??"-"})`;
+  setR(n - 1);
+  const svgEl = document.getElementById("candleSvg"), cross = document.getElementById("crossLine");
+  const pick = cx => {
+    const rect = svgEl.getBoundingClientRect();
+    const idx = Math.max(0, Math.min(n - 1, Math.floor((((cx - rect.left) / rect.width * W) - padL) / step)));
+    cross.setAttribute("x1", xOf(idx).toFixed(1)); cross.setAttribute("x2", xOf(idx).toFixed(1)); cross.setAttribute("visibility", "visible");
+    setR(idx);
+  };
+  svgEl.addEventListener("pointermove", e => { if (e.buttons || e.pointerType === "mouse") pick(e.clientX); });
+  svgEl.addEventListener("pointerdown", e => pick(e.clientX));
+}
+
+document.querySelectorAll(".tab").forEach(btn => btn.onclick = () => {
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active")); btn.classList.add("active");
+  ["rs","sector","options","binance","watch"].forEach(id => document.getElementById("tab-" + id).classList.toggle("hide", id !== btn.dataset.tab));
+});
+document.getElementById("filterChips").querySelectorAll(".chip").forEach(c => c.onclick = () => {
+  document.getElementById("filterChips").querySelectorAll(".chip").forEach(x => x.classList.remove("active")); c.classList.add("active");
+  state.filter = c.dataset.filter; renderRS();
+});
+document.getElementById("sortChips").querySelectorAll(".chip").forEach(c => c.onclick = () => {
+  document.getElementById("sortChips").querySelectorAll(".chip").forEach(x => x.classList.remove("active")); c.classList.add("active");
+  state.sort = c.dataset.sort; renderRS();
+});
+document.getElementById("btnRefresh").onclick = doRefresh;
+document.getElementById("btnSearch").onclick = doSearch;
+document.getElementById("tickerInput").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
+document.getElementById("btnAddWatch").onclick = () => { const inp = document.getElementById("watchInput"); if (addWatch(inp.value)) { inp.value = ""; renderWatch(); renderRS(); } };
+document.getElementById("cmClose").onclick = () => document.getElementById("chartModal").classList.add("hide");
+document.getElementById("chartModal").onclick = e => { if (e.target.id === "chartModal") document.getElementById("chartModal").classList.add("hide"); };
+document.getElementById("cmRange").querySelectorAll(".chip").forEach(b => b.onclick = () => { if (state.chartTicker) openChart(state.chartTicker, Number(b.dataset.days)); });
+
+// Boot
+const seed = window.__SEED__ || {};
+state.market = seed.market || null;
+state.binance = seed.binance || null;
+state.scorecard = seed.scorecard || null;
+try {
+  const saved = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+  if (saved && saved.rows && saved.rows.length) state.market = Object.assign({}, state.market || {}, saved);
+} catch (e) {}
+renderAll();
+</script>
+</body>
+</html>
