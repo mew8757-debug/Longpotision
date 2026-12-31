@@ -218,6 +218,7 @@
   <nav class="tabs">
     <button class="tab active" data-tab="rs" type="button">RS 랭킹</button>
     <button class="tab" data-tab="sector" type="button">지수·섹터</button>
+    <button class="tab" data-tab="futures" type="button">선물지수 현황</button>
     <button class="tab" data-tab="leaders" type="button">섹터 주도주</button>
     <button class="tab" data-tab="options" type="button">옵션 수급</button>
     <button class="tab" data-tab="picks" type="button">롱 추천 종목</button>
@@ -286,6 +287,43 @@
     <div class="card"><h2>주요 지수</h2><div class="idx-grid" id="idxGrid"></div></div>
     <div class="card"><h2>섹터·테마 RS 강도 (당일)</h2><div id="sectorBars"></div></div>
     <div class="card"><h2>향후 주요 일정</h2><ul class="up-list" id="upcomingList"></ul></div>
+  </section>
+
+  <!-- 선물지수 현황 (실시간 라이브 차트 + 만기 자동 롤오버) -->
+  <section id="tab-futures" class="hide">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+        <h2 style="margin:0;">선물지수 현황</h2>
+        <span id="futContractBadge" style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(16,185,129,.12);color:#047857;"></span>
+      </div>
+      <div class="chips" id="futModeChips" style="margin:8px 0 6px;">
+        <button class="chip active" data-fm="live" type="button">⚡ 0지연 실시간 (CFD/현물)</button>
+        <button class="chip" data-fm="contract" type="button">📅 월물 선물 (자동 롤오버)</button>
+      </div>
+      <div style="font-size:11.5px;color:var(--quiet);line-height:1.5;margin-bottom:8px;" id="futNote">
+        ※ 무료 거래소 규정상 <strong>월물 선물(CME·NYMEX·COMEX·HKEX·KRX)</strong>은 유료 시세 구독 없이 10~15분 지연됩니다. 지연 없는 실시간 호가는 기본 선택된 <strong>0지연 실시간(CFD/현물)</strong> 모드로 바로 확인하실 수 있어요.
+      </div>
+      <div class="chips" id="futSymChips" style="margin-bottom:8px;flex-wrap:wrap;"></div>
+      <div class="chips" id="futTfChips" style="margin-bottom:10px;flex-wrap:wrap;">
+        <button class="chip" data-tf="1" type="button">1분</button>
+        <button class="chip" data-tf="5" type="button">5분</button>
+        <button class="chip active" data-tf="15" type="button">15분</button>
+        <button class="chip" data-tf="30" type="button">30분</button>
+        <button class="chip" data-tf="60" type="button">1시간</button>
+        <button class="chip" data-tf="240" type="button">4시간</button>
+        <button class="chip" data-tf="D" type="button">일봉</button>
+      </div>
+      <div id="futChartMeta" style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--quiet);margin-bottom:6px;">
+        <span id="futActiveLabel"></span>
+        <a id="futExtLink" href="https://www.tradingview.com" target="_blank" style="color:var(--accent,#059669);text-decoration:none;font-weight:700;">TradingView 열기 ↗</a>
+      </div>
+      <div id="futChartWrap" style="width:100%;height:460px;border-radius:10px;overflow:hidden;border:1px solid var(--border,#E2E8F0);background:#131722;">
+        <div id="tv_futures_chart" style="width:100%;height:100%;"></div>
+      </div>
+      <div style="font-size:11px;color:var(--faint,#9AA0A8);margin-top:6px;">
+        · 분기 만기(3·6·9·12월 3번째 금요일) 경과 시 다음 월물(H→M→U→Z)로 자동 전환됩니다. (현 시점: 2027년 3월물 H2027)
+      </div>
+    </div>
   </section>
 
   <!-- 섹터 주도주 (『주도섹터 돌파 매매 전략』 기반) -->
@@ -1143,10 +1181,122 @@ function drawCandleChart(ch) {
   svgEl.addEventListener("pointerdown", e => pick(e.clientX));
 }
 
+// === Futures Live Chart (auto-rollover quarterly/monthly contract + 0-delay CFD mode) ===
+function thirdFriday(y, m0) {
+  const d = new Date(Date.UTC(y, m0, 1));
+  const add = (5 - d.getUTCDay() + 7) % 7;
+  return new Date(Date.UTC(y, m0, 1 + add + 14));
+}
+function nextFrontQuarterContract(now) {
+  // Always roll to next quarterly month (H=3, M=6, U=9, Z=12); Dec 2026 rolls directly to Mar 2027 (H2027)
+  const quarters = [[2,"H","3월"],[5,"M","6월"],[8,"U","9월"],[11,"Z","12월"]];
+  const y0 = now.getUTCFullYear();
+  for (let y = y0; y <= y0 + 2; y++) {
+    for (const [m0, code, ko] of quarters) {
+      const exp = thirdFriday(y, m0);
+      // Roll ~10 days before expiry (so after Dec 8 -> Mar next year)
+      const roll = new Date(exp.getTime() - 10 * 86400000);
+      if (now < roll) return { year: y, code, ko, label: `${y}년 ${ko}물 (${code}${String(y).slice(-2)})`, tvSuffix: `${code}${y}` };
+    }
+  }
+  return { year: 2027, code: "H", ko: "3월", label: "2027년 3월물 (H27)", tvSuffix: "H2027" };
+}
+const FUTURES_LIST = [
+  { id: "NQ",  name: "나스닥100",  live: "OANDA:NAS100USD", exch: "CME_MINI",  root: "NQ",  monthly: false },
+  { id: "ES",  name: "S&P500",     live: "OANDA:SPX500USD", exch: "CME_MINI",  root: "ES",  monthly: false },
+  { id: "YM",  name: "다우지수",   live: "OANDA:US30USD",   exch: "CBOT_MINI", root: "YM",  monthly: false },
+  { id: "RTY", name: "러셀2000",   live: "OANDA:US2000USD", exch: "CME_MINI",  root: "RTY", monthly: false },
+  { id: "HSI", name: "항셍",       live: "OANDA:HK33HKD",   exch: "HKEX",      root: "HSI", continuous: "HKEX:HSI1!" },
+  { id: "KS",  name: "코스피200",  live: "TVC:KOSPI200",    exch: "KRX",       root: "KOSPI200", continuous: "KRX:KOSPI200" },
+  { id: "CL",  name: "크루드 오일", live: "OANDA:WTICOUSD",  exch: "NYMEX",     root: "CL",  monthly: false },
+  { id: "GC",  name: "골드",       live: "OANDA:XAUUSD",    exch: "COMEX",     root: "GC",  monthly: false },
+];
+let futState = { id: "NQ", tf: "15", mode: "live", tvLoaded: false, tvLoading: false };
+
+function resolveFuturesSymbol(item, mode) {
+  const q = nextFrontQuarterContract(new Date());
+  if (mode === "live") return { symbol: item.live, desc: `${item.name} · 0지연 실시간 (${item.live})` };
+  if (item.continuous) return { symbol: item.continuous, desc: `${item.name} · 선물/지수 (${item.continuous})` };
+  const sym = `${item.exch}:${item.root}${q.tvSuffix}`;
+  return { symbol: sym, desc: `${item.name} · ${q.label} (${sym})` };
+}
+function ensureTvScript(cb) {
+  if (window.TradingView && window.TradingView.widget) { cb(); return; }
+  if (futState.tvLoading) { setTimeout(() => ensureTvScript(cb), 250); return; }
+  futState.tvLoading = true;
+  const s = document.createElement("script");
+  s.src = "https://s3.tradingview.com/tv.js";
+  s.async = true;
+  s.onload = () => { futState.tvLoaded = true; futState.tvLoading = false; cb(); };
+  s.onerror = () => {
+    futState.tvLoading = false;
+    document.getElementById("tv_futures_chart").innerHTML = `<div style="color:#E2E8F0;padding:24px;text-align:center;font-size:13px;line-height:1.6;">TradingView 차트를 불러오지 못했어요.<br>인터넷 연결을 확인한 뒤 다시 눌러 주세요.</div>`;
+  };
+  document.head.appendChild(s);
+}
+function renderFuturesChips() {
+  const q = nextFrontQuarterContract(new Date());
+  const badge = document.getElementById("futContractBadge");
+  if (badge) badge.textContent = `기준 월물: ${q.label}`;
+  const box = document.getElementById("futSymChips");
+  if (!box) return;
+  box.innerHTML = FUTURES_LIST.map(it =>
+    `<button class="chip ${futState.id===it.id?"active":""}" data-fid="${it.id}" type="button">${esc(it.name)}</button>`
+  ).join("");
+  box.querySelectorAll("[data-fid]").forEach(b => b.onclick = () => {
+    futState.id = b.dataset.fid;
+    renderFuturesChips();
+    renderFuturesChart();
+  });
+}
+function renderFuturesChart() {
+  const item = FUTURES_LIST.find(x => x.id === futState.id) || FUTURES_LIST[0];
+  const { symbol, desc } = resolveFuturesSymbol(item, futState.mode);
+  const lbl = document.getElementById("futActiveLabel");
+  if (lbl) lbl.textContent = `${desc} · ${futState.tf === "D" ? "일봉" : (futState.tf === "240" ? "4시간" : (futState.tf === "60" ? "1시간" : futState.tf + "분"))}`;
+  const ext = document.getElementById("futExtLink");
+  if (ext) ext.href = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`;
+  const wrap = document.getElementById("tv_futures_chart");
+  if (!wrap) return;
+  wrap.innerHTML = `<div style="color:#94A3B8;padding:30px;text-align:center;font-size:12.5px;">실시간 차트 불러오는 중...</div>`;
+  ensureTvScript(() => {
+    wrap.innerHTML = "";
+    const isDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    try {
+      new window.TradingView.widget({
+        autosize: true,
+        symbol,
+        interval: futState.tf,
+        timezone: "Asia/Seoul",
+        theme: isDark ? "dark" : "light",
+        style: "1",
+        locale: "kr",
+        enable_publishing: false,
+        allow_symbol_change: false,
+        hide_side_toolbar: true,
+        withdateranges: true,
+        save_image: false,
+        container_id: "tv_futures_chart"
+      });
+    } catch (e) {
+      wrap.innerHTML = `<div style="color:#E2E8F0;padding:24px;text-align:center;font-size:13px;">차트 초기화 오류: ${esc(String(e))}</div>`;
+    }
+  });
+}
+
 // Wire tabs
 document.querySelectorAll(".tab").forEach(btn => btn.onclick = () => {
   document.querySelectorAll(".tab").forEach(t => t.classList.remove("active")); btn.classList.add("active");
-  ["rs","sector","leaders","options","picks","scorecard","watch"].forEach(id => document.getElementById("tab-" + id).classList.toggle("hide", id !== btn.dataset.tab));
+  ["rs","sector","futures","leaders","options","picks","scorecard","watch"].forEach(id => document.getElementById("tab-" + id).classList.toggle("hide", id !== btn.dataset.tab));
+  if (btn.dataset.tab === "futures") { renderFuturesChips(); renderFuturesChart(); }
+});
+document.getElementById("futModeChips").querySelectorAll(".chip").forEach(c => c.onclick = () => {
+  document.getElementById("futModeChips").querySelectorAll(".chip").forEach(x => x.classList.remove("active")); c.classList.add("active");
+  futState.mode = c.dataset.fm; renderFuturesChart();
+});
+document.getElementById("futTfChips").querySelectorAll(".chip").forEach(c => c.onclick = () => {
+  document.getElementById("futTfChips").querySelectorAll(".chip").forEach(x => x.classList.remove("active")); c.classList.add("active");
+  futState.tf = c.dataset.tf; renderFuturesChart();
 });
 document.getElementById("leadersFilter").querySelectorAll(".chip").forEach(c => c.onclick = () => {
   document.getElementById("leadersFilter").querySelectorAll(".chip").forEach(x => x.classList.remove("active")); c.classList.add("active");
