@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>RS·옵션 라이브</title>
+<title>미국증시 주도섹터 가이드</title>
 <script src="seed.js"></script>
 <style>
   :root {
@@ -209,7 +209,7 @@
 <div class="wrap">
   <header>
     <div class="title-block">
-      <h1>RS·옵션 라이브</h1>
+      <h1>미국증시 주도섹터 가이드</h1>
       <div class="asof" id="asof">불러오는 중...</div>
     </div>
     <button class="btn-refresh" id="btnRefresh" type="button">실시간 갱신</button>
@@ -294,12 +294,18 @@
       <h2>섹터별 주도주 분석</h2>
       <div class="asof" id="leadersAsOf" style="margin-bottom:8px;"></div>
       <details class="sum-details" style="margin-bottom:8px;">
-        <summary>ℹ️ 주도주 · 경고 기준 (『주도섹터 돌파 매매 전략』)</summary>
-        <div class="summary-text" style="font-size:12px;color:var(--quiet);margin-top:7px;line-height:1.6;">
-          · <strong>바텀업 포착</strong>: 섹터 ETF가 뜨기 전 개별 주도주 돌파 → 섹터 내 셋업 완성도 확인.<br>
-          · <strong>2대 경고 신호</strong>: ① <strong>피봇 돌파 실패(-4% 이상 이탈)</strong> · ② <strong>21일 이동평균선 붕괴</strong>.<br>
-          · <strong>동반 경고</strong>: 섹터 선도주가 이탈하면 같은 섹터 보유주도 차익실현·Back Stop 상향 점검.<br>
-          · <strong>거래량</strong>: 돌파 시 거래량 급증 / 조정·베이스 구간 거래량 감소(≤0.7x)는 기관 보유 신호.
+        <summary>ℹ️ 주도주 · 경고 기준 &amp; 초보자 용어 설명</summary>
+        <div class="summary-text" style="font-size:12px;color:var(--quiet);margin-top:7px;line-height:1.65;">
+          <div style="font-weight:700;color:var(--text,#1E293B);margin-bottom:4px;">핵심 원칙 (『주도섹터 돌파 매매 전략』)</div>
+          · <strong>바텀업(Bottom-up)</strong>: “요즘 어떤 섹터가 좋대” 하고 섹터부터 찾는 방식(탑다운) 대신, <strong>먼저 강하게 오르는 개별 종목을 찾고</strong> 그 종목이 속한 섹터 안의 다른 종목들도 같이 좋아지는지 확인하는 방식이에요. 섹터 뉴스가 뜰 때면 주도주는 이미 30~50% 올라 있는 경우가 많기 때문입니다.<br>
+          · <strong>피봇(Pivot) / 피봇 돌파</strong>: 주가가 횡보·조정하며 만든 <strong>직전 저항 가격(박스권 상단·손잡이 꼭대기)</strong>이에요. 거래량을 실어 이 가격을 위로 뚫으면 ‘피봇 돌파(매수 신호)’, 뚫었다가 다시 <strong>-4% 이상 밀려 내려오면 ‘피봇 돌파 실패(경고)’</strong>로 봅니다.<br>
+          · <strong>21일 이동평균선(21일선) 붕괴</strong>: 최근 21거래일(약 한 달) 평균 주가선이에요. 강한 주도주는 보통 이 선 위에서 지지를 받기 때문에, 종가가 이 선 아래로 깨지면 단기 추세에 이상이 생겼다는 신호로 봅니다.<br>
+          · <strong>동반 경고 · Back Stop</strong>: 같은 섹터의 대표 주도주 2개 이상이 꺾이면, 아직 멀쩡해 보이는 다른 종목도 뒤따라 하락하기 쉽습니다. 이때 <strong>Back Stop(최소이익 실현선)</strong>을 끌어올려 이미 번 수익을 지키며 차익실현을 준비합니다.<br>
+          <div style="font-weight:700;color:var(--text,#1E293B);margin:8px 0 4px;">화면에 보이는 지표 설명</div>
+          · <strong>RS 지수 / 백분위</strong>: 시장(S&amp;P 500, SPY) 대비 얼마나 강한지 보여 주는 숫자예요. RS 지수가 <strong>100 초과면 시장보다 잘 버티거나 더 오른 것</strong>, 백분위(1~100%)는 이 앱의 대표 주도주 33개 중 상위 몇 % 수준인지 뜻합니다.<br>
+          · <strong>정배열 / 베이스</strong>: ‘정배열’은 현재가 &gt; 21일선 &gt; 50일선 &gt; 150일선 &gt; 200일선 순서로 깔끔하게 우상향 중이라는 뜻이고, ‘베이스(회복 진행)’는 큰 상승 전후로 힘을 모으며 바닥을 다지는 구간이에요.<br>
+          · <strong>거래량 비율 (5일/50일)</strong>: 최근 5일 평균 거래량을 50일 평균과 나눈 값이에요. <strong>조정 중 ≤0.7x(거래량 감소)</strong>는 큰손(기관)이 안 팔고 버틴다는 긍정 신호, <strong>돌파 시 ≥1.3x(거래량 급증)</strong>는 매수세 유입 신호로 해석합니다.<br>
+          · <strong>RSI-14</strong>: 최근 14일간 오름세가 얼마나 과열됐는지 보는 지표(0~100)예요. 보통 <strong>70 이상이면 단기 과열</strong>(추격 매수 주의)로 봅니다.
         </div>
       </details>
       <div class="chips" id="leadersFilter" style="margin-bottom:10px;">
