@@ -309,6 +309,14 @@
     <div class="card">
       <h2>바이낸스 미국주식 롱 추천 종목</h2>
       <div class="asof" id="binanceAsOf" style="margin-bottom:8px;"></div>
+      <details class="sum-details" style="margin-bottom:8px;">
+        <summary>ℹ️ 지표 · 태그 안내 (RS 지수·백분위 · IGV/CIBR 통과)</summary>
+        <div class="summary-text" style="font-size:12px;color:var(--quiet);margin-top:7px;line-height:1.6;">
+          · <strong>RS 지수 (큰 숫자)</strong>: <strong>SPY(S&amp;P 500) = 100</strong> 기준 상대강도. <strong>100 초과</strong>면 시장보다 강한 종목이라 100을 넘을 수 있어요.<br>
+          · <strong>백분위 (아래 %)</strong>: 조사 대상 종목 중 상대 순위(<strong>1~100%</strong>, RS 랭킹 탭과 같은 기준).<br>
+          · <strong>테마 ETF 통과</strong>: 소속 테마 대표 ETF의 3M·1M·1W RS가 <strong>모두 100 초과</strong>(테마 자체 강세). 예: <strong>IGV</strong>=소프트웨어, <strong>CIBR</strong>=사이버보안, <strong>XLE</strong>=에너지, <strong>XLI</strong>=산업재, <strong>XLC</strong>=커뮤니케이션.
+        </div>
+      </details>
       <div id="binanceSummaryBox"></div>
       <div id="binancePicks"></div>
     </div>
@@ -699,7 +707,7 @@ function renderPicks() {
     const r3 = parseRsPair(rs["3m"]), r1 = parseRsPair(rs["1m"]), rw = parseRsPair(rs["1w"]);
     const rsTile = (lbl, obj) => {
       const c = obj.pct == null ? "flat" : (obj.pct >= 80 ? "up" : (obj.pct <= 35 ? "down" : "flat"));
-      return `<div class="rs-cell"><div class="rs-cell-lbl">${lbl}</div><div class="rs-cell-val">${esc(obj.score)}</div><div class="rs-cell-pct ${c}">${obj.pct != null ? obj.pct + "%" : "-"}</div></div>`;
+      return `<div class="rs-cell"><div class="rs-cell-lbl">${lbl}</div><div class="rs-cell-val">${esc(obj.score)}</div><div class="rs-cell-pct ${c}">${obj.pct != null ? "백분위 " + obj.pct + "%" : "-"}</div></div>`;
     };
     const pills = extractPills(p);
     const w = isWatched(tk);
