@@ -218,6 +218,7 @@
   <nav class="tabs">
     <button class="tab active" data-tab="rs" type="button">RS 랭킹</button>
     <button class="tab" data-tab="sector" type="button">지수·섹터</button>
+    <button class="tab" data-tab="leaders" type="button">섹터 주도주</button>
     <button class="tab" data-tab="options" type="button">옵션 수급</button>
     <button class="tab" data-tab="picks" type="button">롱 추천 종목</button>
     <button class="tab" data-tab="scorecard" type="button">롱 성적표</button>
@@ -285,6 +286,29 @@
     <div class="card"><h2>주요 지수</h2><div class="idx-grid" id="idxGrid"></div></div>
     <div class="card"><h2>섹터·테마 RS 강도 (당일)</h2><div id="sectorBars"></div></div>
     <div class="card"><h2>향후 주요 일정</h2><ul class="up-list" id="upcomingList"></ul></div>
+  </section>
+
+  <!-- 섹터 주도주 (『주도섹터 돌파 매매 전략』 기반) -->
+  <section id="tab-leaders" class="hide">
+    <div class="card">
+      <h2>섹터별 주도주 분석</h2>
+      <div class="asof" id="leadersAsOf" style="margin-bottom:8px;"></div>
+      <details class="sum-details" style="margin-bottom:8px;">
+        <summary>ℹ️ 주도주 · 경고 기준 (『주도섹터 돌파 매매 전략』)</summary>
+        <div class="summary-text" style="font-size:12px;color:var(--quiet);margin-top:7px;line-height:1.6;">
+          · <strong>바텀업 포착</strong>: 섹터 ETF가 뜨기 전 개별 주도주 돌파 → 섹터 내 셋업 완성도 확인.<br>
+          · <strong>2대 경고 신호</strong>: ① <strong>피봇 돌파 실패(-4% 이상 이탈)</strong> · ② <strong>21일 이동평균선 붕괴</strong>.<br>
+          · <strong>동반 경고</strong>: 섹터 선도주가 이탈하면 같은 섹터 보유주도 차익실현·Back Stop 상향 점검.<br>
+          · <strong>거래량</strong>: 돌파 시 거래량 급증 / 조정·베이스 구간 거래량 감소(≤0.7x)는 기관 보유 신호.
+        </div>
+      </details>
+      <div class="chips" id="leadersFilter" style="margin-bottom:10px;">
+        <button class="chip active" data-lf="all" type="button">전체 섹터</button>
+        <button class="chip" data-lf="strong" type="button">강세·양호</button>
+        <button class="chip" data-lf="warn" type="button">경고·주의</button>
+      </div>
+      <div id="leadersContent"></div>
+    </div>
   </section>
 
   <!-- 옵션 수급 -->
@@ -409,6 +433,7 @@ let state = {
   marketHistory: {}, marketDates: [], selectedMarketDate: null, liveMarket: null,
   binanceHistory: {}, binanceDates: [], selectedBinanceDate: null,
   scorecard: null,
+  sectorLeaders: null, leadersFilter: "all",
   filter: "all", sort: "rs_d1", selectedTicker: null, chartTicker: null, chartDays: 120
 };
 
@@ -814,10 +839,106 @@ function renderWatch() {
   el.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { removeWatch(b.dataset.del); renderWatch(); renderRS(); renderPicks(); });
 }
 
+function renderLeaders() {
+  const sl = state.sectorLeaders;
+  const el = document.getElementById("leadersContent");
+  if (!el) return;
+  if (!sl || !sl.sectors || !sl.sectors.length) {
+    el.innerHTML = `<div class="empty">섹터 주도주 데이터가 없어요.</div>`;
+    return;
+  }
+  document.getElementById("leadersAsOf").textContent = `기준일 ${sl.as_of} 마감 (SPY $${sl.spy_close}) · ${sl.sector_count}개 섹터/테마 · ${sl.stock_count}개 대표 주도주`;
+  const lf = state.leadersFilter || "all";
+  let list = sl.sectors.slice();
+  if (lf === "strong") list = list.filter(s => s.warn_count === 0 && s.strong_count > 0);
+  if (lf === "warn") list = list.filter(s => s.warn_count > 0);
+  if (!list.length) { el.innerHTML = `<div class="empty">조건에 해당하는 섹터가 없어요.</div>`; return; }
+
+  const sigStyle = sig => {
+    if (sig === "strong") return "background:rgba(16,185,129,.14);color:#047857;border:1px solid rgba(16,185,129,.3);";
+    if (sig === "extended") return "background:rgba(124,58,237,.12);color:#6D28D9;border:1px solid rgba(124,58,237,.28);";
+    if (sig === "warning") return "background:rgba(220,38,38,.12);color:#B91C1C;border:1px solid rgba(220,38,38,.28);";
+    if (sig === "caution") return "background:rgba(217,119,6,.12);color:#B45309;border:1px solid rgba(217,119,6,.28);";
+    return "background:var(--surface2,#F1F5F9);color:var(--quiet);border:1px solid var(--border,#E2E8F0);";
+  };
+
+  el.innerHTML = list.map(sec => {
+    const em = sec.etf_metrics || {};
+    const warnBanner = sec.warn_count >= 2
+      ? `<div style="margin:6px 0 8px;padding:7px 9px;border-radius:8px;background:rgba(220,38,38,.08);border:1px solid rgba(220,38,38,.22);font-size:11.5px;color:#B91C1C;line-height:1.45;">⚠️ <strong>동반 경고 (${sec.warn_count}종목 이탈)</strong>: 섹터 내 선도주들이 피봇 실패·21일선 붕괴를 보입니다. 같은 섹터 보유주 차익실현·Back Stop 점검 권장.</div>`
+      : (sec.warn_count === 0 && sec.strong_count >= 2
+        ? `<div style="margin:6px 0 8px;padding:7px 9px;border-radius:8px;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.22);font-size:11.5px;color:#047857;line-height:1.45;">✅ <strong>섹터 셋업 양호</strong>: 경고 종목 없이 ${sec.strong_count}개 주도주가 정배열 추세를 유지 중이에요.</div>`
+        : "");
+    const statusPill = sec.warn_count >= 2
+      ? `<span style="font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(220,38,38,.12);color:#B91C1C;">경고 ${sec.warn_count}</span>`
+      : (sec.strong_count > 0
+        ? `<span style="font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,.12);color:#047857;">강세 ${sec.strong_count}</span>`
+        : `<span style="font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--surface2,#F1F5F9);color:var(--quiet);">관망</span>`);
+
+    const cards = (sec.leaders_data || []).map(x => {
+      const chgCls = x.chg1d >= 0 ? "up" : "down";
+      const d21Str = x.d21 != null ? `${x.d21 >= 0 ? "+" : ""}${x.d21.toFixed(1)}%` : "-";
+      const d50Str = x.d50 != null ? `${x.d50 >= 0 ? "+" : ""}${x.d50.toFixed(1)}%` : "-";
+      const isW = isWatched(x.symbol);
+      return `<div style="border:1px solid var(--border,#E2E8F0);border-radius:10px;padding:10px;margin-top:7px;background:var(--card,#fff);">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+          <div>
+            <div style="font-weight:800;font-size:13.5px;">${esc(x.name)} <span style="font-weight:600;color:var(--quiet);font-size:12px;">(${esc(x.symbol)})</span></div>
+            <div style="margin-top:3px;font-size:12px;"><strong>$${Number(x.close).toFixed(2)}</strong> <span class="${chgCls}">${x.chg1d >= 0 ? "+" : ""}${Number(x.chg1d).toFixed(2)}%</span></div>
+          </div>
+          <span style="font-size:10.5px;font-weight:700;padding:3px 7px;border-radius:999px;white-space:nowrap;${sigStyle(x.signal)}">${esc(x.signal_label)}</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:8px;">
+          <div class="rs-cell"><div class="rs-cell-lbl">3M RS</div><div class="rs-cell-val">${esc(x.rs3m)}</div><div class="rs-cell-pct ${x.rs3m_pct>=80?"up":(x.rs3m_pct<=35?"down":"flat")}">백분위 ${x.rs3m_pct}%</div></div>
+          <div class="rs-cell"><div class="rs-cell-lbl">1M RS</div><div class="rs-cell-val">${esc(x.rs1m)}</div><div class="rs-cell-pct ${x.rs1m_pct>=80?"up":(x.rs1m_pct<=35?"down":"flat")}">백분위 ${x.rs1m_pct}%</div></div>
+          <div class="rs-cell"><div class="rs-cell-lbl">1W RS</div><div class="rs-cell-val">${esc(x.rs1w)}</div><div class="rs-cell-pct ${x.rs1w_pct>=80?"up":(x.rs1w_pct<=35?"down":"flat")}">백분위 ${x.rs1w_pct}%</div></div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:7px;font-size:11px;color:var(--quiet);">
+          <span style="padding:2px 6px;border-radius:6px;background:var(--surface2,#F1F5F9);">21일선 ${d21Str}</span>
+          <span style="padding:2px 6px;border-radius:6px;background:var(--surface2,#F1F5F9);">50일선 ${d50Str}</span>
+          <span style="padding:2px 6px;border-radius:6px;background:var(--surface2,#F1F5F9);">RSI ${esc(x.rsi14)}</span>
+          <span style="padding:2px 6px;border-radius:6px;background:var(--surface2,#F1F5F9);">거래량 ${esc(x.vol_ratio)}x</span>
+        </div>
+        <details style="margin-top:7px;">
+          <summary style="font-size:11.5px;font-weight:700;color:var(--accent,#059669);cursor:pointer;">▸ 기술적 · 펀더멘탈 상세 분석</summary>
+          <div style="margin-top:6px;font-size:11.5px;line-height:1.55;color:var(--text,#1E293B);border-top:1px dashed var(--border,#E2E8F0);padding-top:6px;">
+            <div><strong>[기술적]</strong> ${esc(x.tech_summary || "")}</div>
+            <div style="color:var(--quiet);margin-top:2px;">MA21 $${esc(x.ma21)} · MA50 $${esc(x.ma50)} · MA150 $${esc(x.ma150)} · MA200 $${esc(x.ma200)} · 피봇 $${esc(x.pivot)} (${x.pivot_dist>=0?"+":""}${esc(x.pivot_dist)}%) · 52주고점 대비 ${esc(x.d_hi52)}%</div>
+            <div style="margin-top:5px;"><strong>[펀더멘탈]</strong> ${esc(x.fund_headline || "")}</div>
+            <div style="color:var(--quiet);margin-top:2px;">${esc(x.fund_detail || "")}</div>
+          </div>
+        </details>
+        <div style="display:flex;gap:6px;margin-top:8px;">
+          <button class="chip" type="button" onclick="openChart('${esc(x.symbol)}',120,null)">📈 일봉 차트</button>
+          <button class="chip" type="button" onclick="toggleWatchLeader('${esc(x.symbol)}')">${isW ? "★ 워치 삭제" : "+ 워치 추가"}</button>
+        </div>
+      </div>`;
+    }).join("");
+
+    return `<div style="border:1px solid var(--border,#CBD5E1);border-radius:12px;padding:11px;margin-bottom:11px;background:var(--surface,#F8FAFC);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <div><strong style="font-size:14.5px;">${esc(sec.name)}</strong> <span style="font-size:11.5px;color:var(--quiet);">(${esc(sec.etf)})</span></div>
+        ${statusPill}
+      </div>
+      <div style="font-size:11.5px;color:var(--quiet);margin-top:3px;">ETF RS 지수: 3M <strong>${esc(em.rs3m)}</strong> · 1M <strong>${esc(em.rs1m)}</strong> · 1W <strong>${esc(em.rs1w)}</strong></div>
+      ${warnBanner}
+      ${cards}
+    </div>`;
+  }).join("");
+}
+
+function toggleWatchLeader(sym) {
+  if (isWatched(sym)) removeWatch(sym);
+  else addWatch(sym);
+  renderLeaders();
+  renderWatch();
+  renderRS();
+}
+
 function renderAll() {
   syncDateSelectors();
   document.getElementById("asof").textContent = (currentMarket() && currentMarket().as_of) || "기본 데이터";
-  renderRS(); renderSector(); renderOptions(); renderPicks(); renderScorecard(); renderWatch();
+  renderRS(); renderSector(); renderLeaders(); renderOptions(); renderPicks(); renderScorecard(); renderWatch();
 }
 
 function doRefresh() {
@@ -1019,7 +1140,11 @@ function drawCandleChart(ch) {
 // Wire tabs
 document.querySelectorAll(".tab").forEach(btn => btn.onclick = () => {
   document.querySelectorAll(".tab").forEach(t => t.classList.remove("active")); btn.classList.add("active");
-  ["rs","sector","options","picks","scorecard","watch"].forEach(id => document.getElementById("tab-" + id).classList.toggle("hide", id !== btn.dataset.tab));
+  ["rs","sector","leaders","options","picks","scorecard","watch"].forEach(id => document.getElementById("tab-" + id).classList.toggle("hide", id !== btn.dataset.tab));
+});
+document.getElementById("leadersFilter").querySelectorAll(".chip").forEach(c => c.onclick = () => {
+  document.getElementById("leadersFilter").querySelectorAll(".chip").forEach(x => x.classList.remove("active")); c.classList.add("active");
+  state.leadersFilter = c.dataset.lf; renderLeaders();
 });
 
 // Wire date selectors
@@ -1074,6 +1199,7 @@ state.binanceDates = seed.binance_dates || Object.keys(state.binanceHistory).sor
 state.selectedBinanceDate = state.binanceDates[0] || null;
 
 state.scorecard = seed.scorecard || null;
+state.sectorLeaders = seed.sectorLeaders || null;
 try {
   const saved = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
   if (saved && saved.rows && saved.rows.length) {
