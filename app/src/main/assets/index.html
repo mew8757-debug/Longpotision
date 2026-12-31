@@ -145,6 +145,21 @@
   .pick-price { font-size: 13.5px; font-weight: 700; white-space: nowrap; }
   .pick-meta, .sc-sub { font-size: 12px; color: var(--quiet); line-height: 1.52; margin-top: 5px; }
   .pick-meta strong { color: var(--text); }
+  .rs-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+  .rs-cell { background: var(--card); border-radius: 10px; padding: 7px 6px; text-align: center; }
+  .rs-cell-lbl { font-size: 10.5px; color: var(--quiet); font-weight: 600; }
+  .rs-cell-val { font-size: 14px; font-weight: 700; margin-top: 2px; }
+  .rs-cell-pct { font-size: 11px; font-weight: 600; margin-top: 1px; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 8px; }
+  .info-pill { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--card); color: var(--quiet); }
+  .info-pill.good { background: var(--good-bg); color: var(--good); }
+  .info-pill.purple { background: var(--purple-bg); color: var(--purple); }
+  .pick-details { background: var(--card); border-radius: 10px; padding: 8px 10px; margin-top: 6px; }
+  .pick-details summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--quiet); margin-top: 0; list-style: none; }
+  .pick-details summary::-webkit-details-marker { display: none; }
+  .pick-details[open] summary { color: var(--text); margin-bottom: 6px; }
+  .sum-details { background: var(--fill); border-radius: 12px; padding: 9px 12px; margin-bottom: 12px; }
+  .sum-details summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--text); margin-top: 0; }
   .stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
   .stat-tile { background: var(--fill); border-radius: 14px; padding: 11px 8px; text-align: center; }
   .stat-lbl { font-size: 11px; color: var(--quiet); font-weight: 600; }
@@ -278,7 +293,7 @@
     <div class="card">
       <h2>바이낸스 미국주식 롱 추천 종목</h2>
       <div class="asof" id="binanceAsOf" style="margin-bottom:8px;"></div>
-      <div id="binanceSummary" class="summary-text" style="font-size:12.5px;color:var(--quiet);margin-bottom:12px;"></div>
+      <div id="binanceSummaryBox"></div>
       <div id="binancePicks"></div>
     </div>
   </section>
@@ -612,25 +627,83 @@ function renderOptions() {
     ${opt.note ? `<div class="opt-box"><div class="opt-title">핵심 해석</div><div class="opt-body">${esc(opt.note)}</div></div>` : ""}` : `<div class="empty">이 날짜에는 기록된 옵션 수급 데이터가 없어요.<br>(2026-12-25 이후 날짜를 선택해 보세요.)</div>`;
 }
 
+function parseRsPair(txt) {
+  const s = String(txt || "").trim();
+  if (!s) return { score: "-", pct: null };
+  const sm = s.match(/^([0-9]+(?:\.[0-9]+)?)/);
+  const pm = s.match(/([0-9]+(?:\.[0-9]+)?)\s*%/);
+  return { score: sm ? sm[1] : s.slice(0, 8), pct: pm ? Math.round(Number(pm[1])) : null };
+}
+function parsePriceSplit(txt) {
+  const s = String(txt || "").trim();
+  const m = s.match(/^(\$?[0-9.,]+)\s*\(([^)]+)\)/);
+  if (m) return { val: m[1], chg: m[2] };
+  return { val: s, chg: "" };
+}
+function extractShortName(full, tk) {
+  const s = String(full || "").trim();
+  const idx = s.indexOf("(");
+  return (idx > 0 ? s.slice(0, idx) : s).trim() || tk;
+}
+function extractPills(p) {
+  const pills = [];
+  const sl = String(p.slope120 || "");
+  if (sl.includes("완전 정배열")) pills.push({ t: "완전 정배열", cls: "good" });
+  else if (sl.includes("정배열")) pills.push({ t: "정배열", cls: "good" });
+  const m120 = sl.match(/120일선\s*([+-]?\d+(?:\.\d+)?%)/);
+  if (m120) pills.push({ t: `120일선 ${m120[1]}`, cls: "" });
+  const sec = String(p.sector || "");
+  const themes = [];
+  ["CIBR", "IGV", "XLC", "XLI", "XLE", "XLRE", "SMH", "XLK", "XLV"].forEach(etf => {
+    if (sec.includes(etf) && sec.indexOf(etf) < sec.indexOf("미달") + 999) {
+      if (new RegExp(etf + "\\b[^·]*통과").test(sec)) themes.push(etf);
+    }
+  });
+  if (themes.length) pills.push({ t: `${themes.slice(0, 2).join("·")} 통과`, cls: "purple" });
+  return pills;
+}
+
 function renderPicks() {
   const b = currentBinance();
   document.getElementById("binanceAsOf").textContent = b ? b.as_of : "데이터 없음";
-  document.getElementById("binanceSummary").textContent = (b && b.summary) ? b.summary : "";
+  const sumEl = document.getElementById("binanceSummaryBox");
   const picks = (b && b.picks) || [];
+  if (b && b.summary) {
+    sumEl.innerHTML = `<details class="sum-details"><summary>시장·선정 요약 전체 보기 (${picks.length}종목)</summary><div class="summary-text" style="font-size:12.5px;color:var(--quiet);margin-top:8px;">${esc(b.summary)}</div></details>`;
+  } else {
+    sumEl.innerHTML = "";
+  }
   document.getElementById("binancePicks").innerHTML = picks.length ? picks.map((p, idx) => {
     const rs = p.rs || {};
     const tk = (p.ticker || String(p.symbol || "").replace(/USDT$/i, "")).toUpperCase();
+    const shortName = extractShortName(p.name, tk);
+    const pr = parsePriceSplit(p.price);
+    const chgNeg = pr.chg.includes("-");
+    const chgPos = pr.chg.includes("+");
+    const r3 = parseRsPair(rs["3m"]), r1 = parseRsPair(rs["1m"]), rw = parseRsPair(rs["1w"]);
+    const rsTile = (lbl, obj) => {
+      const c = obj.pct == null ? "flat" : (obj.pct >= 80 ? "up" : (obj.pct <= 35 ? "down" : "flat"));
+      return `<div class="rs-cell"><div class="rs-cell-lbl">${lbl}</div><div class="rs-cell-val">${esc(obj.score)}</div><div class="rs-cell-pct ${c}">${obj.pct != null ? obj.pct + "%" : "-"}</div></div>`;
+    };
+    const pills = extractPills(p);
     const w = isWatched(tk);
     return `<div class="pick-card">
-      <div class="pick-head">
-        <div class="pick-name">${idx + 1}. ${esc(p.name)}</div>
-        <div class="pick-price">${esc(p.price)}</div>
+      <div class="pick-head" style="align-items:center;">
+        <div class="pick-name">${idx + 1}. ${esc(shortName)} <span class="tag">${esc(tk)}</span></div>
+        <div style="text-align:right;white-space:nowrap;">
+          <div class="pick-price">${esc(pr.val)}</div>
+          ${pr.chg ? `<div class="${chgPos && !chgNeg ? "up" : (chgNeg ? "down" : "flat")}" style="font-size:12px;">${esc(pr.chg)}</div>` : ""}
+        </div>
       </div>
-      <div class="pick-meta"><strong>RS</strong> · 3M ${esc(rs["3m"] || "-")} · 1M ${esc(rs["1m"] || "-")} · 1W ${esc(rs["1w"] || "-")}</div>
-      ${p.slope120 ? `<div class="pick-meta"><strong>추세</strong> · ${esc(p.slope120)}</div>` : ""}
-      ${p.sector ? `<div class="pick-meta"><strong>섹터</strong> · ${esc(p.sector)}</div>` : ""}
-      ${p.pattern ? `<details><summary>패턴 · 하락장 방어력 보기</summary><div class="pick-meta">${esc(p.pattern)}</div></details>` : ""}
-      ${p.fundamental ? `<details><summary>펀더멘탈 · 모멘텀 보기</summary><div class="pick-meta">${esc(p.fundamental)}</div></details>` : ""}
+      <div class="rs-grid3">${rsTile("3M RS", r3)}${rsTile("1M RS", r1)}${rsTile("1W RS", rw)}</div>
+      ${pills.length ? `<div class="pill-row">${pills.map(x => `<span class="info-pill ${x.cls}">${esc(x.t)}</span>`).join("")}</div>` : ""}
+      <details class="pick-details">
+        <summary>▸ 상세 분석 보기 (섹터·추세·패턴·펀더멘탈)</summary>
+        ${p.slope120 ? `<div class="pick-meta"><strong>추세</strong> · ${esc(p.slope120)}</div>` : ""}
+        ${p.sector ? `<div class="pick-meta"><strong>섹터</strong> · ${esc(p.sector)}</div>` : ""}
+        ${p.pattern ? `<div class="pick-meta"><strong>패턴·방어력</strong> · ${esc(p.pattern)}</div>` : ""}
+        ${p.fundamental ? `<div class="pick-meta"><strong>펀더멘탈</strong> · ${esc(p.fundamental)}</div>` : ""}
+      </details>
       <div class="btn-row">
         <button class="btn-mini" data-chart="${esc(tk)}" type="button">일봉 차트</button>
         <button class="btn-mini" data-wadd="${esc(tk)}" type="button">${w ? "워치리스트 해제" : "워치리스트 추가"}</button>
