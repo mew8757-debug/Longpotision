@@ -776,7 +776,7 @@ function renderRS() {
     return `<tr data-tk="${esc(r.ticker)}">
       <td>
         <div class="tk-main">
-          <span class="tk-sym">${esc(r.ticker)}${tag}<button type="button" data-quick-chart="${esc(r.ticker)}" style="margin-left:auto;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:7px;padding:1px 6px;font-size:10px;font-weight:700;cursor:pointer;">차트</button></span>
+          <span class="tk-sym">${esc(r.ticker)}${tag}<button type="button" data-quick-chart="${esc(r.ticker)}" style="margin-left:4px;border:1px solid var(--line,#CBD5E1);background:var(--fill,#F1F5F9);color:var(--text,#0F172A);border-radius:6px;padding:1px 6px;font-size:10px;font-weight:700;cursor:pointer;">차트</button></span>
           <span class="tk-name">${esc(r.name)}${p}</span>
         </div>
       </td>
@@ -784,31 +784,40 @@ function renderRS() {
       <td>${rsBadge(r.rs_d1)}</td><td>${rsBadge(r.rs_prev)}</td><td>${rsBadge(r.rs_1m)}</td><td>${rsBadge(r.rs_3m)}</td><td>${rsBadge(r.rs_6m)}</td>
     </tr>`;
   }).join("");
+  const oldBottomBox = document.getElementById("rowDetail");
+  if (oldBottomBox) oldBottomBox.classList.add("hide");
   body.querySelectorAll("[data-quick-chart]").forEach(btn => btn.addEventListener("click", ev => {
     ev.stopPropagation();
     openChart(btn.dataset.quickChart);
   }));
-  body.querySelectorAll("tr").forEach(tr => tr.addEventListener("click", () => {
+  body.querySelectorAll("tr[data-tk]").forEach(tr => tr.addEventListener("click", () => {
     const tk = tr.dataset.tk;
     const item = rows.find(x => x.ticker === tk);
-    const box = document.getElementById("rowDetail");
     if (!item) return;
-    if (state.selectedTicker === tk && !box.classList.contains("hide")) { box.classList.add("hide"); state.selectedTicker = null; return; }
+    const existing = body.querySelector("tr.inline-detail-row");
+    const sameRow = state.selectedTicker === tk && existing;
+    if (existing) existing.remove();
+    if (sameRow) { state.selectedTicker = null; return; }
     state.selectedTicker = tk;
     const w = isWatched(tk);
     const info = getTickerInfo(tk, item.kind);
-    box.innerHTML = `
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong>${esc(item.name)} (${esc(item.ticker)})</strong> <span class="tag theme">${esc(info.sector)}</span> ${item.trend ? `<span class="tag ${item.trend === "정배열" || item.trend === "상승권" ? "good" : ""}">${esc(item.trend)}</span>` : ""}</div>
-      <div style="margin-top:5px;font-size:12px;line-height:1.45;color:var(--text);">${esc(info.desc)}</div>
-      ${item.ma20 ? `<div style="margin-top:4px;">MA20 $${item.ma20} · MA50 $${item.ma50}${item.ma200 ? ` · MA200 $${item.ma200}` : ""}</div>` : ""}
-      ${item.reason ? `<div style="margin-top:4px;color:var(--quiet);">${esc(item.reason)}</div>` : ""}
-      <div class="btn-row">
-        <button class="action-btn" id="btnOpenChart" type="button">일봉 차트 보기</button>
-        <button class="action-btn ghost" id="btnToggleWatch" type="button">${w ? "워치리스트 제거" : "워치리스트 추가"}</button>
-      </div>`;
-    box.classList.remove("hide");
-    document.getElementById("btnOpenChart").onclick = () => openChart(tk);
-    document.getElementById("btnToggleWatch").onclick = () => { if (isWatched(tk)) removeWatch(tk); else addWatch(tk); renderWatch(); renderRS(); box.classList.add("hide"); };
+    const dtr = document.createElement("tr");
+    dtr.className = "inline-detail-row";
+    dtr.innerHTML = `<td colspan="7" style="padding:0 4px 8px;border:none;background:transparent;">
+      <div class="detail-box" style="margin:2px 0 0;padding:12px 13px;border-radius:12px;border:1px solid var(--line,#E2E8F0);text-align:left;white-space:normal;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong>${esc(item.name)} (${esc(item.ticker)})</strong> <span class="tag theme">${esc(info.sector)}</span> ${item.trend ? `<span class="tag ${item.trend === "정배열" || item.trend === "상승권" ? "good" : ""}">${esc(item.trend)}</span>` : ""}</div>
+        <div style="margin-top:5px;font-size:12px;line-height:1.45;color:var(--text);">${esc(info.desc)}</div>
+        ${item.ma20 ? `<div style="margin-top:4px;font-size:12px;">MA20 $${item.ma20} · MA50 $${item.ma50}${item.ma200 ? ` · MA200 $${item.ma200}` : ""}</div>` : ""}
+        ${item.reason ? `<div style="margin-top:4px;font-size:12px;color:var(--quiet);">${esc(item.reason)}</div>` : ""}
+        <div class="btn-row">
+          <button class="action-btn" data-inline-chart="${esc(tk)}" type="button">일봉 차트 보기</button>
+          <button class="action-btn ghost" data-inline-watch="${esc(tk)}" type="button">${w ? "워치리스트 제거" : "워치리스트 추가"}</button>
+        </div>
+      </div>
+    </td>`;
+    tr.insertAdjacentElement("afterend", dtr);
+    dtr.querySelector("[data-inline-chart]").onclick = ev => { ev.stopPropagation(); openChart(tk); };
+    dtr.querySelector("[data-inline-watch]").onclick = ev => { ev.stopPropagation(); if (isWatched(tk)) removeWatch(tk); else addWatch(tk); renderWatch(); state.selectedTicker = null; renderRS(); };
   }));
 }
 
