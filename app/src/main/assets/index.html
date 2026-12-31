@@ -743,7 +743,10 @@ function renderScorecard() {
     <div class="sc-row"><div class="sc-top"><div><span class="sc-name">${esc(s.nameKo)} (${esc(s.ticker)})</span><span class="tag ${s.status === "active" ? "good" : "warn"}">${esc(s.statusLabel)}</span></div><div class="${chgClass(s.ret)}">${fmtPct(s.ret)}</div></div>
     <div class="sc-sub">첫 추천 ${esc(s.firstRec)} ($${s.entryPrice}) → $${s.latestPrice} · SPY ${fmtPct(s.spyRet)} · 알파 <strong class="${chgClass(s.alpha)}">${fmtPct(s.alpha)}</strong></div>
     <div class="btn-row"><button class="btn-mini" data-chart="${esc(s.ticker)}" type="button">일봉 차트</button></div></div>`).join("");
-  document.getElementById("scStocks").querySelectorAll("[data-chart]").forEach(b => b.onclick = () => openChart(b.dataset.chart));
+  document.getElementById("scStocks").querySelectorAll("[data-chart]").forEach(b => b.onclick = () => {
+    const st = sc.stocks.find(x => x.ticker === b.dataset.chart);
+    openChart(b.dataset.chart, 63, st ? { entryPrice: Number(st.entryPrice), entryDate: st.firstRec, latestPrice: Number(st.latestPrice), ret: Number(st.ret) } : null);
+  });
 }
 
 function renderWatch() {
@@ -859,9 +862,10 @@ function doSearch() {
   }, 30);
 }
 
-function openChart(sym, days) {
+function openChart(sym, days, opts) {
   state.chartTicker = sym.toUpperCase();
   state.chartDays = days || state.chartDays || 120;
+  if (opts !== undefined) state.chartRef = opts;
   document.getElementById("chartModal").classList.remove("hide");
   document.getElementById("cmTitle").textContent = `${state.chartTicker} 일봉 차트`;
   document.getElementById("cmSub").textContent = "야후 파이낸스 불러오는 중...";
@@ -877,14 +881,17 @@ function openChart(sym, days) {
       ticker: state.chartTicker, name: findName(state.chartTicker),
       dates: s.dates.slice(start), o: s.o.slice(start), h: s.h.slice(start), l: s.l.slice(start), c: s.c.slice(start), v: s.v.slice(start),
       ma20: ma20.slice(start), ma50: ma50.slice(start), ma200: ma200.slice(start),
-      last: s.c[s.c.length - 1], chg: s.c.length >= 2 ? ((s.c[s.c.length - 1] / s.c[s.c.length - 2] - 1) * 100) : 0
+      last: s.c[s.c.length - 1], chg: s.c.length >= 2 ? ((s.c[s.c.length - 1] / s.c[s.c.length - 2] - 1) * 100) : 0,
+      ref: state.chartRef || null
     });
   }, 30);
 }
 
 function drawCandleChart(ch) {
   document.getElementById("cmTitle").textContent = `${ch.name} (${ch.ticker})`;
-  document.getElementById("cmSub").innerHTML = `$${ch.last} · <span class="${chgClass(ch.chg)}">${fmtPct(ch.chg)}</span> · ${ch.dates[0]} ~ ${ch.dates[ch.dates.length - 1]}`;
+  const ref = ch.ref;
+  const refSub = (ref && Number.isFinite(ref.entryPrice)) ? ` · <span style="color:#D97706;font-weight:700;">첫 추천 $${ref.entryPrice.toFixed(2)}</span> (${esc(String(ref.entryDate || "").slice(5))}) → <span class="${chgClass(ref.ret)}">현재 $${ref.latestPrice.toFixed(2)} (${fmtPct(ref.ret)})</span>` : "";
+  document.getElementById("cmSub").innerHTML = `$${ch.last} · <span class="${chgClass(ch.chg)}">${fmtPct(ch.chg)}</span> · ${ch.dates[0]} ~ ${ch.dates[ch.dates.length - 1]}${refSub}`;
   const n = ch.c.length, W = 560, H = 290, padL = 8, padR = 52, padT = 14, padB = 56;
   const plotW = W - padL - padR, priceH = H - padT - padB - 14, volTop = H - padB + 4, volH = 38;
   let minP = Infinity, maxP = -Infinity, maxV = 1;
@@ -893,6 +900,8 @@ function drawCandleChart(ch) {
     [ch.ma20[i], ch.ma50[i], ch.ma200[i]].forEach(v => { if (v != null) { if (v < minP) minP = v; if (v > maxP) maxP = v; } });
     if (ch.v[i] > maxV) maxV = ch.v[i];
   }
+  if (ref && Number.isFinite(ref.entryPrice)) { if (ref.entryPrice < minP) minP = ref.entryPrice; if (ref.entryPrice > maxP) maxP = ref.entryPrice; }
+  if (ref && Number.isFinite(ref.latestPrice)) { if (ref.latestPrice < minP) minP = ref.latestPrice; if (ref.latestPrice > maxP) maxP = ref.latestPrice; }
   const padP = (maxP - minP || 1) * 0.06; minP -= padP; maxP += padP;
   const xOf = i => padL + (i + 0.5) * (plotW / n);
   const yOf = p => padT + (maxP - p) / (maxP - minP) * priceH;
@@ -919,6 +928,21 @@ function drawCandleChart(ch) {
     return d ? `<path d="${d}" fill="none" stroke="${col}" stroke-width="1.6"/>` : "";
   };
   svg += maPath(ch.ma200, "#8B5CF6") + maPath(ch.ma50, "#10B981") + maPath(ch.ma20, "#F59E0B");
+  if (ref && Number.isFinite(ref.entryPrice)) {
+    const ye = yOf(ref.entryPrice);
+    const eLbl = `첫 추천 $${ref.entryPrice.toFixed(2)}`;
+    svg += `<line x1="${padL}" y1="${ye.toFixed(1)}" x2="${W - padR}" y2="${ye.toFixed(1)}" stroke="#D97706" stroke-width="1.5" stroke-dasharray="5,4"/>`;
+    svg += `<rect x="${padL + 2}" y="${Math.max(padT, ye - 16).toFixed(1)}" width="${eLbl.length * 6.8 + 8}" height="15" rx="4" fill="#D97706"/>`;
+    svg += `<text x="${padL + 6}" y="${(Math.max(padT, ye - 16) + 11).toFixed(1)}" fill="#fff" font-size="10" font-weight="700">${eLbl}</text>`;
+  }
+  if (ref && Number.isFinite(ref.latestPrice)) {
+    const yc = yOf(ref.latestPrice);
+    const cCol = ref.ret >= 0 ? upC : dnC;
+    const cLbl = `현재 $${ref.latestPrice.toFixed(2)} (${ref.ret >= 0 ? "+" : ""}${ref.ret.toFixed(1)}%)`;
+    svg += `<line x1="${padL}" y1="${yc.toFixed(1)}" x2="${W - padR}" y2="${yc.toFixed(1)}" stroke="${cCol}" stroke-width="1.5" stroke-dasharray="2,3"/>`;
+    svg += `<rect x="${padL + 2}" y="${Math.min(padT + priceH - 15, yc + 2).toFixed(1)}" width="${cLbl.length * 6.4 + 10}" height="15" rx="4" fill="${cCol}"/>`;
+    svg += `<text x="${padL + 6}" y="${(Math.min(padT + priceH - 15, yc + 2) + 11).toFixed(1)}" fill="#fff" font-size="10" font-weight="700">${cLbl}</text>`;
+  }
   [0, Math.floor(n/2), n-1].forEach((idx, k) => svg += `<text x="${xOf(idx).toFixed(1)}" y="${H - 4}" text-anchor="${k===0?"start":(k===2?"end":"middle")}" fill="${qC}" font-size="10.5">${ch.dates[idx]}</text>`);
   svg += `<line id="crossLine" x1="0" y1="${padT}" x2="0" y2="${volTop + volH}" stroke="${qC}" stroke-dasharray="3,3" visibility="hidden"/></svg>`;
   document.getElementById("cmSvgBox").innerHTML = svg;
@@ -978,9 +1002,9 @@ document.getElementById("btnRefresh").onclick = doRefresh;
 document.getElementById("btnSearch").onclick = doSearch;
 document.getElementById("tickerInput").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
 document.getElementById("btnAddWatch").onclick = () => { const inp = document.getElementById("watchInput"); if (addWatch(inp.value)) { inp.value = ""; renderWatch(); renderRS(); } };
-document.getElementById("cmClose").onclick = () => document.getElementById("chartModal").classList.add("hide");
-document.getElementById("chartModal").onclick = e => { if (e.target.id === "chartModal") document.getElementById("chartModal").classList.add("hide"); };
-document.getElementById("cmRange").querySelectorAll(".chip").forEach(b => b.onclick = () => { if (state.chartTicker) openChart(state.chartTicker, Number(b.dataset.days)); });
+document.getElementById("cmClose").onclick = () => { state.chartRef = null; document.getElementById("chartModal").classList.add("hide"); };
+document.getElementById("chartModal").onclick = e => { if (e.target.id === "chartModal") { state.chartRef = null; document.getElementById("chartModal").classList.add("hide"); } };
+document.getElementById("cmRange").querySelectorAll(".chip").forEach(b => b.onclick = () => { if (state.chartTicker) openChart(state.chartTicker, Number(b.dataset.days), undefined); });
 
 // Boot
 const seed = window.__SEED__ || {};
