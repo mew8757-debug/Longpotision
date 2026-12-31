@@ -154,6 +154,13 @@
   .info-pill { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--card); color: var(--quiet); }
   .info-pill.good { background: var(--good-bg); color: var(--good); }
   .info-pill.purple { background: var(--purple-bg); color: var(--purple); }
+  .act-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-left: 5px; vertical-align: middle; }
+  .act-pill.hold { background: var(--good-bg); color: var(--good); }
+  .act-pill.take_profit { background: var(--purple-bg); color: var(--purple); }
+  .act-pill.stop_loss { background: #FEE4E2; color: #D92D20; }
+  .sc-note { font-size: 11.5px; color: var(--quiet); margin-top: 4px; line-height: 1.45; }
+  .sc-key { font-size: 11.5px; color: var(--text); background: var(--card); border-radius: 8px; padding: 5px 8px; margin-top: 5px; line-height: 1.4; }
+  .sc-legend { font-size: 11.5px; color: var(--quiet); background: var(--fill); border-radius: 10px; padding: 7px 10px; margin-bottom: 10px; line-height: 1.45; }
   .pick-details { background: var(--card); border-radius: 10px; padding: 8px 10px; margin-top: 6px; }
   .pick-details summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--quiet); margin-top: 0; list-style: none; }
   .pick-details summary::-webkit-details-marker { display: none; }
@@ -739,10 +746,31 @@ function renderScorecard() {
     <div class="stat-tile"><div class="stat-lbl">종목 승률</div><div class="stat-val up">${sm.winRate ?? "-"}%</div><div class="stat-lbl">${sm.winCount ?? 0}승 ${sm.lossCount ?? 0}패</div></div>
     <div class="stat-tile"><div class="stat-lbl">평균 수익률</div><div class="stat-val ${chgClass(sm.avgRet)}">${fmtPct(sm.avgRet)}</div><div class="stat-lbl">전체 ${sm.allCallsCount ?? 0}회</div></div>
     <div class="stat-tile"><div class="stat-lbl">SPY 초과승률</div><div class="stat-val">${sm.spyWinRate ?? "-"}%</div><div class="stat-lbl">${sm.spyWinCount ?? 0}승 ${sm.spyLossCount ?? 0}패</div></div>`;
-  document.getElementById("scStocks").innerHTML = sc.stocks.map(s => `
-    <div class="sc-row"><div class="sc-top"><div><span class="sc-name">${esc(s.nameKo)} (${esc(s.ticker)})</span><span class="tag ${s.status === "active" ? "good" : "warn"}">${esc(s.statusLabel)}</span></div><div class="${chgClass(s.ret)}">${fmtPct(s.ret)}</div></div>
-    <div class="sc-sub">첫 추천 ${esc(s.firstRec)} ($${s.entryPrice}) → $${s.latestPrice} · SPY ${fmtPct(s.spyRet)} · 알파 <strong class="${chgClass(s.alpha)}">${fmtPct(s.alpha)}</strong></div>
-    <div class="btn-row"><button class="btn-mini" data-chart="${esc(s.ticker)}" type="button">일봉 차트</button></div></div>`).join("");
+  document.getElementById("scStocks").innerHTML = `<div class="sc-legend"><strong>명단(유지·탈락)</strong> = 최신 추천 리스트 포함 여부 · <strong>대응(보유·익절·손절)</strong> = 첫 추천가 매수 가정 현 시점 판단</div>` + sc.stocks.map(s => {
+    const actCls = s.action || "hold";
+    const actLbl = s.actionLabel || (actCls === "take_profit" ? "익절 추천" : (actCls === "stop_loss" ? "손절 추천" : "계속 보유"));
+    return `
+    <div class="sc-row">
+      <div class="sc-top">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
+          <span class="sc-name">${esc(s.nameKo)} (${esc(s.ticker)})</span>
+          <span class="act-pill ${esc(actCls)}">${esc(actLbl)}</span>
+          <span class="tag ${s.status === "active" ? "good" : "warn"}">${esc(s.statusLabel)}</span>
+        </div>
+        <div class="${chgClass(s.ret)}" style="white-space:nowrap;">${fmtPct(s.ret)}</div>
+      </div>
+      <div class="sc-sub">첫 추천 ${esc(s.firstRec)} ($${s.entryPrice}) → $${s.latestPrice} · SPY ${fmtPct(s.spyRet)} · 알파 <strong class="${chgClass(s.alpha)}">${fmtPct(s.alpha)}</strong></div>
+      ${s.actionSummary ? `<div class="sc-note">${esc(s.actionSummary)}</div>` : ""}
+      ${s.keyLevel ? `<div class="sc-key"><strong>기준가</strong> · ${esc(s.keyLevel)}</div>` : ""}
+      <details class="pick-details">
+        <summary>▸ 상세 판단 근거 · 기업 소개 보기</summary>
+        ${s.sectorTheme || s.companyDesc ? `<div class="pick-meta"><strong>기업</strong> · ${s.sectorTheme ? `[${esc(s.sectorTheme)}] ` : ""}${esc(s.companyDesc || "")}</div>` : ""}
+        ${s.techReason ? `<div class="pick-meta"><strong>기술적 근거</strong> · ${esc(s.techReason)}</div>` : ""}
+        ${s.newsReason ? `<div class="pick-meta"><strong>뉴스·밸류</strong> · ${esc(s.newsReason)}</div>` : ""}
+      </details>
+      <div class="btn-row"><button class="btn-mini" data-chart="${esc(s.ticker)}" type="button">일봉 차트</button></div>
+    </div>`;
+  }).join("");
   document.getElementById("scStocks").querySelectorAll("[data-chart]").forEach(b => b.onclick = () => {
     const st = sc.stocks.find(x => x.ticker === b.dataset.chart);
     openChart(b.dataset.chart, 63, st ? { entryPrice: Number(st.entryPrice), entryDate: st.firstRec, latestPrice: Number(st.latestPrice), ret: Number(st.ret) } : null);
