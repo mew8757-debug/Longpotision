@@ -332,8 +332,24 @@
 <script>
 const INDICES = [
   ["^GSPC","S&P 500"],["^IXIC","나스닥 종합"],["^DJI","다우존스"],["^RUT","러셀 2000"],
-  ["^NDX","나스닥 100"],["^SOX","필라델피아 반도체"],["^VIX","VIX 변동성"],["^TNX","미 10년물 금리"]
+  ["^NDX","나스닥 100"],["^SOX","필라델피아 반도체"],["^VIX","VIX 변동성"],["^TNX","미 10년물 금리"],
+  ["BTC-USD","비트코인 (BTC)"]
 ];
+
+function guessIndexSymbol(name, sym) {
+  if (sym) return sym;
+  const n = String(name || "").toLowerCase();
+  if (n.includes("s&p")) return "^GSPC";
+  if (n.includes("나스닥 100") || n.includes("나스닥100") || n.includes("ndx")) return "^NDX";
+  if (n.includes("나스닥") || n.includes("ixic")) return "^IXIC";
+  if (n.includes("다우") || n.includes("dow")) return "^DJI";
+  if (n.includes("러셀") || n.includes("russell")) return "^RUT";
+  if (n.includes("반도체") || n.includes("sox")) return "^SOX";
+  if (n.includes("vix") || n.includes("변동성")) return "^VIX";
+  if (n.includes("10년") || n.includes("금리") || n.includes("tnx")) return "^TNX";
+  if (n.includes("비트코인") || n.includes("btc")) return "BTC-USD";
+  return "";
+}
 const SECTORS = [
   ["BUG","사이버보안",true],["IGV","소프트웨어",true],["QTUM","양자컴퓨터",true],["SMH","반도체",true],
   ["XLK","기술",false],["XLV","헬스케어",false],["XLY","임의소비재",false],["XLF","금융",false],
@@ -463,6 +479,7 @@ function rsBadge(v) {
 }
 function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function findName(sym) {
+  const idx = INDICES.find(x => x[0] === sym); if (idx) return idx[1];
   const s = SECTORS.find(x => x[0] === sym); if (s) return s[1];
   const t = STOCKS.find(x => x[0] === sym); if (t) return t[1];
   return sym;
@@ -564,15 +581,25 @@ function renderSector() {
   const m = currentMarket() || {};
   document.getElementById("mktSummary").textContent = m.summary || "이 날짜의 요약이 없습니다.";
   const idx = m.indices || [];
-  document.getElementById("idxGrid").innerHTML = idx.length ? idx.map(i => {
+  const hasBtc = idx.some(i => guessIndexSymbol(i.name, i.symbol) === "BTC-USD");
+  const idxDisplay = hasBtc ? idx : [...idx, { symbol: "BTC-USD", name: "비트코인 (BTC)", close: "실시간 차트", change: "탭하여 일봉 보기" }];
+  document.getElementById("idxGrid").innerHTML = idx.length ? idxDisplay.map(i => {
     const neg = String(i.change || "").includes("-");
     const pos = String(i.change || "").includes("+");
-    return `<div class="idx-tile"><div class="idx-name">${esc(i.name)}</div><div class="idx-val">${esc(i.close)}</div><div class="idx-chg ${pos && !neg ? "up" : (neg ? "down" : "flat")}">${esc(i.change)}</div></div>`;
+    const sym = guessIndexSymbol(i.name, i.symbol);
+    return `<div class="idx-tile" data-idx-chart="${esc(sym)}" style="${sym ? "cursor:pointer;" : ""}"><div class="idx-name">${esc(i.name)} ${sym ? `<span style="font-size:10px;opacity:0.65;">↗</span>` : ""}</div><div class="idx-val">${esc(i.close)}</div><div class="idx-chg ${pos && !neg ? "up" : (neg ? "down" : "flat")}">${esc(i.change)}</div></div>`;
   }).join("") : `<div class="empty" style="grid-column:1/-1;">이 날짜의 지수 데이터가 없어요.</div>`;
+  document.getElementById("idxGrid").querySelectorAll("[data-idx-chart]").forEach(el => {
+    const sym = el.dataset.idxChart;
+    if (sym) el.onclick = () => openChart(sym);
+  });
   const sec = (m.rows || []).filter(r => r.kind === "sector" || r.kind === "theme").sort((a, b) => (b.rs_d1 ?? -1) - (a.rs_d1 ?? -1));
   document.getElementById("sectorBars").innerHTML = sec.length ? sec.map(s => `
-    <div class="bar-row"><div class="bar-top"><span><strong>${esc(s.ticker)}</strong> ${esc(s.name)}</span><span><span class="${chgClass(s.chg)}">${fmtPct(s.chg)}</span> · RS ${s.rs_d1 ?? "-"}</span></div>
+    <div class="bar-row" data-sec-chart="${esc(s.ticker)}" style="cursor:pointer;"><div class="bar-top"><span><strong>${esc(s.ticker)}</strong> ${esc(s.name)} <span style="font-size:10px;opacity:0.6;">↗</span></span><span><span class="${chgClass(s.chg)}">${fmtPct(s.chg)}</span> · RS ${s.rs_d1 ?? "-"}</span></div>
     <div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, s.rs_d1 || 0)}%"></div></div></div>`).join("") : `<div class="empty">섹터 데이터가 없어요.</div>`;
+  document.getElementById("sectorBars").querySelectorAll("[data-sec-chart]").forEach(el => {
+    el.onclick = () => openChart(el.dataset.secChart);
+  });
   const up = m.upcoming || [];
   document.getElementById("upcomingList").innerHTML = up.length ? up.map(u => `<li><span class="up-date">${esc(u.date)}</span>${esc(u.event)}<span class="up-note">${esc(u.note)}</span></li>`).join("") : `<li class="empty">일정 없음</li>`;
 }
@@ -668,8 +695,8 @@ function doRefresh() {
         const abs = rr.last - rr.prev;
         indicesOut.push({
           symbol: sym, name: label,
-          close: sym === "^TNX" ? `${rr.last.toFixed(3)}%` : rr.last.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}),
-          change: sym === "^TNX" ? `${(abs*10 >= 0 ? "+" : "")}${(abs*10).toFixed(1)}bp` : `${abs >= 0 ? "+" : ""}${abs.toFixed(2)} (${fmtPct(rr.d1)})`
+          close: sym === "^TNX" ? `${rr.last.toFixed(3)}%` : (sym === "BTC-USD" ? `$${rr.last.toLocaleString(undefined, {minimumFractionDigits:0, maximumFractionDigits:0})}` : rr.last.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})),
+          change: sym === "^TNX" ? `${(abs*10 >= 0 ? "+" : "")}${(abs*10).toFixed(1)}bp` : `${abs >= 0 ? "+" : ""}${sym === "BTC-USD" ? abs.toFixed(0) : abs.toFixed(2)} (${fmtPct(rr.d1)})`
         });
       }
       const universe = [...SECTORS.map(x => x[0]), ...STOCKS.map(x => x[0]), ...extras];
