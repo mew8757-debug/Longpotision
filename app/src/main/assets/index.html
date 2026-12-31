@@ -233,6 +233,15 @@
     </div>
     <div id="searchResult" class="card hide"></div>
     <div class="card">
+      <details class="sum-details" style="margin-bottom:10px;">
+        <summary>ℹ️ 종목 선정 · RS 계산 기준 보기</summary>
+        <div class="summary-text" style="font-size:12px;color:var(--quiet);margin-top:7px;line-height:1.6;">
+          · <strong>RS 백분위(1~100%)</strong>: 같은 기간 <strong>SPY(S&amp;P 500)</strong> 대비 상대강도를 순위화한 값으로, 높을수록 시장보다 강합니다.<br>
+          · <strong>과거 날짜 조회</strong>: 해당일 미국 증시 마감 브리핑에 집계된 주요 섹터·테마 ETF 15개와 당일 특징주.<br>
+          · <strong>실시간 갱신</strong>: 섹터·테마 ETF 15개 + 대표 종목 21개(총 36개 고정) + <strong>내 워치리스트</strong> 종목을 실시간 재계산.<br>
+          · <strong>기본 정렬</strong>: 당일 RS 내림차순 (칩 탭으로 1M · 3M · 6M · 등락률 정렬 가능).
+        </div>
+      </details>
       <div class="chips" id="filterChips">
         <button class="chip active" data-filter="all" type="button">전체</button>
         <button class="chip" data-filter="stock" type="button">주요 종목</button>
