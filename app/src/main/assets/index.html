@@ -140,6 +140,35 @@
   .opt-box, .pick-card, .sc-row { background: var(--fill); border-radius: 14px; padding: 13px; margin-bottom: 10px; }
   .opt-title { font-size: 13.5px; font-weight: 700; margin-bottom: 6px; }
   .opt-body { font-size: 12.5px; line-height: 1.55; }
+  .opt-card { background: var(--fill); border-radius: 16px; padding: 14px; margin-bottom: 12px; border: 1px solid var(--line); }
+  .opt-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .opt-sym { font-size: 15px; font-weight: 800; letter-spacing: -0.2px; }
+  .opt-spot { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .opt-regime { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+  .opt-regime.pos { background: rgba(16,185,129,0.16); color: #059669; }
+  .opt-regime.neg { background: rgba(225,29,72,0.16); color: #E11D48; }
+  .opt-regime.neu { background: rgba(245,158,11,0.18); color: #B45309; }
+  @media (prefers-color-scheme: dark) {
+    .opt-regime.pos { color: #34D399; }
+    .opt-regime.neg { color: #FB7185; }
+    .opt-regime.neu { color: #FBBF24; }
+  }
+  .opt-axis-wrap { margin: 6px 0 12px; }
+  .opt-axis-svg { width: 100%; height: 92px; display: block; overflow: visible; }
+  .opt-ladder { display: flex; flex-direction: column; gap: 5px; }
+  .opt-lv { display: grid; grid-template-columns: 92px 78px 60px 1fr; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 10px; background: var(--card); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .opt-lv.is-spot { background: rgba(37,99,235,0.13); border: 1px solid rgba(37,99,235,0.45); font-weight: 800; }
+  .opt-lv-tag { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .opt-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
+  .opt-lv-px { text-align: right; font-weight: 700; }
+  .opt-lv-dist { text-align: right; font-size: 11px; font-weight: 600; }
+  .opt-lv-bar { height: 7px; border-radius: 999px; background: var(--fill); overflow: hidden; position: relative; }
+  .opt-lv-fill { height: 100%; border-radius: 999px; }
+  .opt-raw { margin-top: 9px; font-size: 11.5px; color: var(--quiet); }
+  .opt-raw summary { cursor: pointer; font-weight: 600; padding: 3px 0; }
+  .opt-raw p { margin: 6px 0 0; line-height: 1.5; word-break: keep-all; }
+  .opt-pc-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 11px; color: var(--quiet); }
+  .opt-pc-pill { background: var(--card); padding: 3px 8px; border-radius: 8px; font-weight: 600; }
   .pick-head, .sc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
   .pick-name, .sc-name { font-size: 14px; font-weight: 700; line-height: 1.35; }
   .pick-price { font-size: 13.5px; font-weight: 700; white-space: nowrap; }
@@ -713,12 +742,155 @@ function renderSector() {
   document.getElementById("upcomingList").innerHTML = up.length ? up.map(u => `<li><span class="up-date">${esc(u.date)}</span>${esc(u.event)}<span class="up-note">${esc(u.note)}</span></li>`).join("") : `<li class="empty">일정 없음</li>`;
 }
 
+function parseNum(raw) {
+  if (!raw) return null;
+  const n = parseFloat(String(raw).replace(/[,$\s]/g, ""));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function parseOptionBlock(label, text, isDollar) {
+  const s = String(text || "");
+  if (!s || s.includes("휴장")) return null;
+  const levels = [];
+  const add = (kind, name, val, color, desc) => {
+    if (val != null && Number.isFinite(val)) levels.push({ kind, name, val, color, desc });
+  };
+  // Spot
+  let spot = null;
+  let m = s.match(/(?:스팟|종가|NDX|나스닥100|QQQ)\s*\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/);
+  if (m) spot = parseNum(m[1]);
+  // Call Wall
+  m = s.match(/콜\s*월\s*\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/);
+  if (m) add("call", "콜 월(저항)", parseNum(m[1]), "#E11D48", "상방 저항");
+  // Put Wall
+  m = s.match(/풋\s*월\s*\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/);
+  if (m) add("put", "풋 월(지지)", parseNum(m[1]), "#10B981", "하방 지지");
+  // Gamma Flip
+  m = s.match(/(?:Flip|제로감마)\s*\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)(?:\s*[~-]\s*\$?([0-9][0-9,]*(?:\.[0-9]+)?))?/i);
+  if (m) {
+    const a = parseNum(m[1]), b = parseNum(m[2]);
+    add("flip", "감마 플립", b ? (a + b) / 2 : a, "#F59E0B", "변동성 전환");
+  }
+  // Max Pain (first/nearest value)
+  m = s.match(/Max\s*Pain\s*\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i);
+  if (m) add("pain", "맥스페인", parseNum(m[1]), "#8B5CF6", "만기 자석");
+  // Regime
+  let regime = "중립/경계", regCls = "neu";
+  if (/음의\s*감마|Short\s*Gamma/i.test(s)) { regime = "음의 감마 · 변동성↑"; regCls = "neg"; }
+  else if (/양의\s*감마|Long\s*Gamma/i.test(s)) { regime = "양의 감마 · 변동성↓"; regCls = "pos"; }
+  // P/C tags
+  const pcTags = [];
+  const pcV = s.match(/P\/C\s*거래량\s*([0-9.]+)/i);
+  const pcO = s.match(/(?:P\/C\s*)?OI\s*([0-9.]+)/i);
+  if (pcV) pcTags.push(`P/C 거래량 ${pcV[1]}`);
+  if (pcO) pcTags.push(`P/C OI ${pcO[1]}`);
+  const gex = s.match(/Net\s*GEX\s*([+\-−]?\$[0-9.]+[BMK]?(?:\/[a-z0-9%]+)?)/i);
+  if (gex) pcTags.push(`Net GEX ${gex[1]}`);
+  if (spot != null) add("spot", "현재가", spot, "#2563EB", "스팟");
+  if (levels.length < 2) return null;
+  return { label, spot, levels, regime, regCls, pcTags, isDollar, raw: s };
+}
+
+function fmtOptPx(val, isDollar) {
+  if (val == null) return "-";
+  return isDollar ? `$${val.toFixed(2)}` : val.toLocaleString("en-US", { maximumFractionDigits: 0 });
+}
+
+function renderOptionCard(item) {
+  const vals = item.levels.map(l => l.val);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const span = Math.max(hi - lo, (item.spot || hi) * 0.008);
+  lo -= span * 0.14; hi += span * 0.14;
+  const pctX = v => Math.max(4, Math.min(96, ((v - lo) / (hi - lo)) * 100));
+  const flipLv = item.levels.find(l => l.kind === "flip");
+  const spotLv = item.levels.find(l => l.kind === "spot");
+  const flipX = flipLv ? pctX(flipLv.val) : null;
+  // Build SVG horizontal bar (viewBox 0 0 340 88)
+  const pxX = v => (pctX(v) / 100) * 320 + 10;
+  let zoneBg = `<rect x="10" y="34" width="320" height="18" rx="9" fill="rgba(148,163,184,0.22)"/>`;
+  if (flipX != null) {
+    const fx = pxX(flipLv.val);
+    zoneBg = `<rect x="10" y="34" width="${Math.max(0, fx - 10).toFixed(1)}" height="18" rx="6" fill="rgba(225,29,72,0.20)"/>
+      <rect x="${fx.toFixed(1)}" y="34" width="${Math.max(0, 330 - fx).toFixed(1)}" height="18" rx="6" fill="rgba(16,185,129,0.20)"/>`;
+  }
+  // Place labels staggered top/bottom to avoid overlap
+  const sortedAsc = [...item.levels].sort((a, b) => a.val - b.val);
+  const markersSvg = sortedAsc.map((lv, idx) => {
+    const x = pxX(lv.val);
+    const isSpot = lv.kind === "spot";
+    const above = isSpot ? true : (idx % 2 === 1);
+    const lblY = above ? 14 : 71;
+    const valY = above ? 26 : 83;
+    const shortName = lv.kind === "call" ? "콜월" : lv.kind === "put" ? "풋월" : lv.kind === "flip" ? "플립" : lv.kind === "pain" ? "맥스페인" : "현재가";
+    const anchor = x < 42 ? "start" : x > 298 ? "end" : "middle";
+    return `<g>
+      <line x1="${x.toFixed(1)}" y1="${isSpot ? 29 : 32}" x2="${x.toFixed(1)}" y2="${isSpot ? 57 : 54}" stroke="${lv.color}" stroke-width="${isSpot ? 3.2 : 2.2}" stroke-linecap="round"/>
+      ${isSpot ? `<circle cx="${x.toFixed(1)}" cy="43" r="6" fill="${lv.color}" stroke="#ffffff" stroke-width="2"/>` : `<circle cx="${x.toFixed(1)}" cy="43" r="3.6" fill="${lv.color}"/>`}
+      <text x="${x.toFixed(1)}" y="${lblY}" text-anchor="${anchor}" font-size="9.5" font-weight="${isSpot ? 800 : 700}" fill="${lv.color}">${shortName}</text>
+      <text x="${x.toFixed(1)}" y="${valY}" text-anchor="${anchor}" font-size="9" font-weight="600" fill="currentColor" opacity="${isSpot ? 0.95 : 0.72}">${fmtOptPx(lv.val, item.isDollar)}</text>
+    </g>`;
+  }).join("");
+  // Vertical ladder sorted HIGH -> LOW
+  const sortedDesc = [...item.levels].sort((a, b) => b.val - a.val);
+  const ladderRows = sortedDesc.map(lv => {
+    const dist = item.spot ? ((lv.val - item.spot) / item.spot) * 100 : null;
+    const distTxt = lv.kind === "spot" ? "기준" : (dist == null ? "-" : `${dist >= 0 ? "+" : ""}${dist.toFixed(2)}%`);
+    const distColor = lv.kind === "spot" ? "#2563EB" : dist > 0 ? "#E11D48" : "#10B981";
+    const barW = Math.max(4, pctX(lv.val));
+    return `<div class="opt-lv ${lv.kind === "spot" ? "is-spot" : ""}">
+      <span class="opt-lv-tag"><span class="opt-dot" style="background:${lv.color}"></span>${lv.name}</span>
+      <span class="opt-lv-px">${fmtOptPx(lv.val, item.isDollar)}</span>
+      <span class="opt-lv-dist" style="color:${distColor}">${distTxt}</span>
+      <span class="opt-lv-bar"><span class="opt-lv-fill" style="width:${barW.toFixed(1)}%;background:${lv.color}"></span></span>
+    </div>`;
+  }).join("");
+  const pills = item.pcTags.map(t => `<span class="opt-pc-pill">${esc(t)}</span>`).join("");
+  return `<div class="opt-card">
+    <div class="opt-head">
+      <div><span class="opt-sym">${esc(item.label)}</span> ${spotLv ? `<span class="opt-spot">${fmtOptPx(spotLv.val, item.isDollar)}</span>` : ""}</div>
+      <span class="opt-regime ${item.regCls}">${esc(item.regime)}</span>
+    </div>
+    <div class="opt-axis-wrap">
+      <svg class="opt-axis-svg" viewBox="0 0 340 88" preserveAspectRatio="xMidYMid meet">
+        ${zoneBg}
+        ${markersSvg}
+      </svg>
+    </div>
+    <div class="opt-ladder">${ladderRows}</div>
+    ${pills ? `<div class="opt-pc-row">${pills}</div>` : ""}
+    <details class="opt-raw"><summary>상세 원문 데이터 보기</summary><p>${esc(item.raw)}</p></details>
+  </div>`;
+}
+
 function renderOptions() {
   const opt = (currentMarket() || {}).options_flow;
-  document.getElementById("optionsContent").innerHTML = opt ? `
+  if (!opt) {
+    document.getElementById("optionsContent").innerHTML = `<div class="empty">이 날짜에는 기록된 옵션 수급 데이터가 없어요.<br>(2026-12-25 이후 날짜를 선택해 보세요.)</div>`;
+    return;
+  }
+  const blocks = [];
+  const spxBlock = parseOptionBlock("SPX · S&P 500", opt.spx, false);
+  if (spxBlock) blocks.push(renderOptionCard(spxBlock));
+  const ndxRaw = String(opt.ndx_qqq || "");
+  const parts = ndxRaw.split(/\s*\|\s*(?=QQQ)/i);
+  const ndxBlock = parseOptionBlock("NDX · 나스닥 100", parts[0], false);
+  if (ndxBlock) blocks.push(renderOptionCard(ndxBlock));
+  if (parts[1]) {
+    const qqqBlock = parseOptionBlock("QQQ · 나스닥100 ETF", parts[1], true);
+    if (qqqBlock) blocks.push(renderOptionCard(qqqBlock));
+  }
+  const guideHtml = `<details class="opt-raw" style="margin:0 0 10px;background:var(--fill);padding:9px 12px;border-radius:12px;">
+    <summary>ℹ️ 옵션 가격대 용어 한눈에 보기</summary>
+    <p><strong>콜 월(저항)</strong>: 콜옵션 미결제약정이 가장 많이 쌓인 가격대. 위로 뚫기 어렵고 저항 역할을 해요.<br>
+    <strong>풋 월(지지)</strong>: 풋옵션이 많이 쌓인 하방 지지선이에요.<br>
+    <strong>맥스페인(자석)</strong>: 만기 때 옵션 매수자 손실이 최대가 되는 가격대로, 만기가 가까워지면 가격이 끌려가기 쉬워요.<br>
+    <strong>감마 플립</strong>: 위는 <strong>양의 감마</strong>(딜러가 변동성을 눌러줌), 아래는 <strong>음의 감마</strong>(변동성·하락폭이 커지기 쉬움) 구간이에요.</p>
+  </details>`;
+  const fallbackHtml = !blocks.length ? `
     <div class="opt-box"><div class="opt-title">SPX (S&amp;P 500)</div><div class="opt-body">${esc(opt.spx)}</div></div>
-    <div class="opt-box"><div class="opt-title">NDX · QQQ</div><div class="opt-body">${esc(opt.ndx_qqq)}</div></div>
-    ${opt.note ? `<div class="opt-box"><div class="opt-title">핵심 해석</div><div class="opt-body">${esc(opt.note)}</div></div>` : ""}` : `<div class="empty">이 날짜에는 기록된 옵션 수급 데이터가 없어요.<br>(2026-12-25 이후 날짜를 선택해 보세요.)</div>`;
+    <div class="opt-box"><div class="opt-title">NDX · QQQ</div><div class="opt-body">${esc(opt.ndx_qqq)}</div></div>` : blocks.join("");
+  const noteHtml = opt.note ? `<div class="opt-box"><div class="opt-title">핵심 해석</div><div class="opt-body">${esc(opt.note)}</div></div>` : "";
+  document.getElementById("optionsContent").innerHTML = guideHtml + fallbackHtml + noteHtml;
 }
 
 function parseRsPair(txt) {
