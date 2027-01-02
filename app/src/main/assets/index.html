@@ -190,6 +190,19 @@
   .sc-note { font-size: 11.5px; color: var(--quiet); margin-top: 4px; line-height: 1.45; }
   .sc-key { font-size: 11.5px; color: var(--text); background: var(--card); border-radius: 8px; padding: 5px 8px; margin-top: 5px; line-height: 1.4; }
   .sc-legend { font-size: 11.5px; color: var(--quiet); background: var(--fill); border-radius: 10px; padding: 7px 10px; margin-bottom: 10px; line-height: 1.45; }
+  .res-badge { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+  .res-badge.win { background: var(--good-bg); color: var(--good); }
+  .res-badge.loss { background: var(--up-bg); color: var(--up); }
+  .res-badge.open { background: var(--purple-bg); color: var(--purple); }
+  .res-badge.check { background: var(--warn-bg); color: var(--warn); }
+  .why-box { margin-top: 7px; padding: 8px 10px; border-radius: 10px; background: var(--card); border: 1px solid rgba(107,112,120,.28); font-size: 12px; line-height: 1.55; }
+  .why-box .why-title { font-weight: 700; margin-bottom: 3px; }
+  .why-box.hold .why-title { color: var(--good); }
+  .why-box.take_profit { border-color: rgba(105,65,198,.34); background: var(--purple-bg); }
+  .why-box.take_profit .why-title { color: var(--purple); }
+  .why-box.stop_loss { border-color: rgba(220,38,38,.30); background: var(--up-bg); }
+  .why-box.stop_loss .why-title { color: var(--up); }
+  .chk-box { margin-top: 8px; padding: 9px 10px; border-radius: 10px; background: var(--warn-bg); border: 1px solid rgba(181,71,8,.30); font-size: 12px; line-height: 1.55; }
   .pick-details { background: var(--card); border-radius: 10px; padding: 8px 10px; margin-top: 6px; }
   .pick-details summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--quiet); margin-top: 0; list-style: none; }
   .pick-details summary::-webkit-details-marker { display: none; }
@@ -1090,6 +1103,20 @@ function renderPicks() {
   });
 }
 
+function scEval(s) {
+  const act = s.action || "hold";
+  const ret = Number(s.ret || 0);
+  const closed = act === "take_profit" || act === "stop_loss";
+  const win = closed && ret > 0;
+  let label = s.resultLabel || "";
+  if (!label) {
+    if (closed) label = (win ? "확정 승" : "확정 패") + " · " + (act === "take_profit" ? "익절 추천" : "손절 추천");
+    else label = ret < 0 ? "보유 중 · 평가 손실 점검" : (ret > 0 ? "진행 중 · 평가 이익" : "진행 중 · 평가 보합");
+  }
+  const tone = closed ? (win ? "win" : "loss") : (ret < 0 ? "check" : "open");
+  return { act, ret, closed, win, label, tone };
+}
+
 function renderScorecard() {
   const sc = state.scorecard;
   if (!sc || !sc.stocks) {
@@ -1097,31 +1124,40 @@ function renderScorecard() {
     return;
   }
   const sm = sc.summary || {};
+  const closedN = Number(sm.closedCount != null ? sm.closedCount : ((sm.winCount || 0) + (sm.lossCount || 0)));
+  const openN = Number(sm.openCount != null ? sm.openCount : Math.max(0, sc.stocks.length - closedN));
+  const hasClosed = closedN > 0;
+  const winRateTxt = (hasClosed && sm.winRate != null) ? Number(sm.winRate).toFixed(1) + "%" : "—";
+  const closedAvgTxt = (hasClosed && sm.closedAvgRet != null) ? fmtPct(sm.closedAvgRet) : "—";
   document.getElementById("scAsOf").textContent = `${sc.updatedDate} 기준 · 종가 ${sc.latestCloseDate} (SPY $${sc.spyLatest ?? "-"})`;
   document.getElementById("scStats").innerHTML = `
-    <div class="stat-tile"><div class="stat-lbl">종목 승률</div><div class="stat-val up">${sm.winRate ?? "-"}%</div><div class="stat-lbl">${sm.winCount ?? 0}승 ${sm.lossCount ?? 0}패</div></div>
-    <div class="stat-tile"><div class="stat-lbl">평균 수익률</div><div class="stat-val ${chgClass(sm.avgRet)}">${fmtPct(sm.avgRet)}</div><div class="stat-lbl">전체 ${sm.allCallsCount ?? 0}회</div></div>
-    <div class="stat-tile"><div class="stat-lbl">SPY 초과승률</div><div class="stat-val">${sm.spyWinRate ?? "-"}%</div><div class="stat-lbl">${sm.spyWinCount ?? 0}승 ${sm.spyLossCount ?? 0}패</div></div>`;
-  document.getElementById("scStocks").innerHTML = `<div class="sc-legend"><strong>명단 배지</strong> = 당일 신규 매수 추천 리스트 포함 여부 · <strong>대응 배지(보유·익절·손절)</strong> = 첫 추천가 매수 가정 현 시점 판단</div>
+    <div class="stat-tile"><div class="stat-lbl">확정 승률</div><div class="stat-val ${hasClosed ? "up" : ""}">${winRateTxt}</div><div class="stat-lbl">확정 ${sm.winCount ?? 0}승 ${sm.lossCount ?? 0}패 · 청산 ${closedN}종목</div></div>
+    <div class="stat-tile"><div class="stat-lbl">진행 중 (평가손익)</div><div class="stat-val">${openN}종목</div><div class="stat-lbl">평가 평균 ${fmtPct(sm.openAvgRet)} · +${sm.openProfitCount ?? 0} / -${sm.openLossCount ?? 0} / 보합 ${sm.openFlatCount ?? 0}</div></div>
+    <div class="stat-tile"><div class="stat-lbl">확정 평균 수익률</div><div class="stat-val ${hasClosed ? chgClass(sm.closedAvgRet) : ""}">${closedAvgTxt}</div><div class="stat-lbl">SPY 초과 ${sm.spyWinCount ?? 0}승 ${sm.spyLossCount ?? 0}패${sm.spyWinRate != null ? ` (${Number(sm.spyWinRate).toFixed(1)}%)` : ""}</div></div>`;
+  document.getElementById("scStocks").innerHTML = `<div class="sc-legend"><strong>확정 승·패</strong> = 익절 추천·손절 추천(명백한 하방신호) 시점의 종가로만 집계 · <strong>진행 중</strong> = 계속 보유(일시적 되돌림·핵심 지지선 유지)는 승·패에서 빼고 <strong>평가손익</strong>으로만 표시</div>
     <details class="sum-details" style="margin-bottom:10px;">
       <summary>ℹ️ 승패 · 보유/익절/손절 판단 기준 보기</summary>
       <div class="summary-text" style="font-size:12px;color:var(--quiet);margin-top:7px;line-height:1.6;">
-        · <strong>종목 승률</strong>: 첫 추천 기준 종가 대비 최신 종가가 <strong>+면 승, -면 패</strong> (익절·손절 체결 기준 아님).<br>
-        · <strong>SPY 초과승률</strong>: 같은 기간 <strong>SPY 수익률보다 높으면 승</strong> (알파 &gt; 0).<br>
-        · <strong>전체 N회</strong>: 날짜별 추천마다(중복·휴장 제외) 개별 진입 가정 누적 승패.<br>
-        · <strong>계속 보유</strong>: 핵심 지지선(5·20일선) 위 추세 유지 + RS·펀더멘탈 양호.<br>
-        · <strong>익절 추천</strong>: 수익권에서 <strong>단기 극과열</strong>(RSI 75+ · 20일선 이격 +20% 안팎) 또는 변동성·가이던스 부담.<br>
-        · <strong>손절 추천</strong>: <strong>5일선 이탈 + 1W RS 100 하회</strong> 등 단기 추세 훼손·반등 실패.
+        · <strong>확정 승·패</strong>: <strong>익절 추천(take_profit)</strong> 또는 <strong>손절 추천(stop_loss)</strong> — 명백한 하방신호나 익절 신호 — 가 나온 종목만 청산 완료로 보고 집계합니다. 신호 시점의 종가 수익률이 <strong>+면 확정 승, -면 확정 패</strong>이며 <strong>승률 = 확정 승 ÷ (확정 승 + 확정 패)</strong>입니다.<br>
+        · <strong>진행 중(평가손익)</strong>: <strong>계속 보유(hold)</strong> 종목은 매수 후 일시적 되돌림이나 핵심 지지선(5·20일선) 유지 구간으로 보아 승·패에서 제외하고 '진행 중'으로 분리합니다. 수익률은 <strong>평가 +X% / 평가 -X%</strong>로만 표시하며 승리·패배로 라벨링하지 않습니다.<br>
+        · <strong>보유 중 · 평가 손실 점검</strong>: 계속 보유인데 평가손익이 마이너스인 종목(예: DIS — 20일선 $132.0 지지 유지 중인 일시적 되돌림)은 패배가 아니라 점검 대상으로, 사유·핵심 지지선만 참고로 보여 줍니다. 20일선 종가 이탈 같은 명백한 하방신호가 나오면 그때 손절 추천·확정 패로 바뀝니다.<br>
+        · <strong>확정 패 · 패배 회고</strong>: 손절 추천으로 확정 패가 된 종목(예: SHOP — 5일선 3일 연속 이탈 + 1W RS 100 하회)만 '패배 사유 · 당시 판단 점검'을 강하게 표시합니다.<br>
+        · <strong>확정 평균 수익률 · SPY 초과승률</strong>: 확정 승·패 종목 기준 평균 수익률, 확정 종목 중 같은 기간 SPY보다 높으면(알파 &gt; 0) 승.<br>
+        · <strong>계속 보유</strong>: 핵심 지지선(5·20일선) 위 추세 유지 + RS·펀더멘탈 양호 → 진행 중.<br>
+        · <strong>익절 추천</strong>: 수익권에서 <strong>단기 극과열</strong>(RSI 75+ · 20일선 이격 +20% 안팎) 또는 변동성·가이던스 부담 → 그 시점 종가로 확정 승.<br>
+        · <strong>손절 추천</strong>: <strong>5일선 이탈 + 1W RS 100 하회</strong> 등 명백한 하방신호 → 그 시점 종가로 확정 패.<br>
+        · <strong>전체 ${sm.allCallsCount ?? 0}회 (참고)</strong>: 날짜별 추천마다(중복·휴장 제외) 개별 진입 가정 누적 승패 ${sm.allCallsWins ?? 0}승 ${sm.allCallsLosses ?? 0}패 평균 ${fmtPct(sm.allCallsAvg)} · 전체 ${sm.evalCount ?? sc.stocks.length}종목 단순 평균 ${fmtPct(sm.avgRet)}.
       </div>
     </details>
     ${(sc.improvements && sc.improvements.length) ? `
     <details class="sum-details" style="margin-bottom:10px;border-color:rgba(217,119,6,.32);background:rgba(217,119,6,.06);" open>
-      <summary style="color:#B45309;">🛠️ 패배 회고 기반 향후 추천 개선사항 (${sc.improvements.length}가지)</summary>
-      <div class="summary-text" style="font-size:12px;color:var(--ink);margin-top:7px;line-height:1.55;">
+      <summary style="color:#B45309;">🛠️ 확정 패 회고 기반 향후 추천 개선사항 (${sc.improvements.length}가지)</summary>
+      <div class="summary-text" style="font-size:12px;color:var(--text);margin-top:7px;line-height:1.55;">
         ${sc.improvements.map(im => `<div style="margin-bottom:6px;"><strong>${esc(im.title)}</strong><br><span style="color:var(--quiet);">${esc(im.detail)}</span></div>`).join("")}
       </div>
     </details>` : ""}` + sc.stocks.map(s => {
-    const actCls = s.action || "hold";
+    const ev = scEval(s);
+    const actCls = ev.act;
     const actLbl = s.actionLabel || (actCls === "take_profit" ? "익절 추천" : (actCls === "stop_loss" ? "손절 추천" : "계속 보유"));
     const rawSt = String(s.statusLabel || "");
     const stLbl = rawSt.includes("탈락")
@@ -1130,16 +1166,36 @@ function renderScorecard() {
         ? rawSt.replace("재편입", "신규 매수 추천 재편입")
         : (rawSt === "유지" ? "신규 매수 추천 유지" : rawSt));
     const firstMd = String(s.firstRec || "").slice(5).replace("-", "/");
-    const isLoss = Number(s.ret) < 0;
-    const lossBox = (isLoss && (s.lossReason || s.judgmentReview)) ? `
-      <div style="margin-top:8px;padding:9px 10px;border-radius:10px;background:rgba(220,38,38,.07);border:1px solid rgba(220,38,38,.22);font-size:12px;line-height:1.55;">
+    const retPrefix = ev.closed ? "확정 " : "평가 ";
+    const whyTitle = ev.act === "take_profit" ? "왜 '익절 추천'으로 보나" : (ev.act === "stop_loss" ? "왜 '손절 추천'으로 보나" : "왜 '계속 보유'로 보나");
+    const whyBody = s.actionRationale || s.actionSummary || "";
+    const whyBox = whyBody ? `<div class="why-box ${esc(actCls)}"><div class="why-title">💬 ${whyTitle}</div><div>${esc(whyBody)}</div></div>` : "";
+    const lossBox = (ev.closed && !ev.win) ? `
+      <div style="margin-top:8px;padding:9px 10px;border-radius:10px;background:var(--up-bg);border:1px solid rgba(220,38,38,.28);font-size:12px;line-height:1.55;">
         <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:5px;">
-          <strong style="color:#B91C1C;">📉 패배 사유 · 판단 회고</strong>
-          ${s.verdictTag ? `<span style="font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;background:rgba(220,38,38,.12);color:#B91C1C;">${esc(s.verdictTag)}</span>` : ""}
+          <strong style="color:var(--up);">📉 확정 패 · 패배 사유 · 판단 회고</strong>
+          ${s.verdictTag ? `<span class="res-badge loss">${esc(s.verdictTag)}</span>` : ""}
         </div>
+        ${s.resultNote ? `<div style="margin-bottom:4px;"><strong>확정 근거</strong> · ${esc(s.resultNote)}</div>` : ""}
         ${s.lossReason ? `<div style="margin-bottom:4px;"><strong>패배 사유</strong> · ${esc(s.lossReason)}</div>` : ""}
         ${s.judgmentReview ? `<div><strong>당시 판단 점검</strong> · ${esc(s.judgmentReview)}</div>` : ""}
       </div>` : "";
+    const winBox = (ev.closed && ev.win) ? `
+      <div style="margin-top:8px;padding:9px 10px;border-radius:10px;background:var(--good-bg);border:1px solid rgba(6,118,71,.28);font-size:12px;line-height:1.55;">
+        <strong style="color:var(--good);">🏆 확정 승 · ${esc(actLbl)}</strong>
+        ${s.resultNote ? `<div style="margin-top:4px;">${esc(s.resultNote)}</div>` : ""}
+      </div>` : "";
+    const checkBox = (!ev.closed && ev.ret < 0 && (s.lossReason || s.judgmentReview || s.resultNote)) ? `
+      <div class="chk-box">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:5px;">
+          <strong style="color:var(--warn);">⚠️ 보유 중 · 평가 손실 점검 (참고)</strong>
+          ${s.verdictTag ? `<span class="res-badge check">${esc(s.verdictTag)}</span>` : ""}
+        </div>
+        ${s.resultNote ? `<div style="margin-bottom:4px;"><strong>집계 기준</strong> · ${esc(s.resultNote)}</div>` : ""}
+        ${s.lossReason ? `<div style="margin-bottom:4px;"><strong>점검 사유</strong> · ${esc(s.lossReason)}</div>` : ""}
+        ${s.judgmentReview ? `<div><strong>당시 판단 점검</strong> · ${esc(s.judgmentReview)}</div>` : ""}
+      </div>` : "";
+    const openNote = (!ev.closed && ev.ret >= 0 && s.resultNote) ? `<div class="sc-note">${esc(s.resultNote)}</div>` : "";
     return `
     <div class="sc-row">
       <div class="sc-top">
@@ -1147,15 +1203,19 @@ function renderScorecard() {
           <span class="sc-name">${esc(s.nameKo)} (${esc(s.ticker)})</span>
           <span class="act-pill ${esc(actCls)}">${esc(actLbl)}</span>
         </div>
-        <div class="${chgClass(s.ret)}" style="white-space:nowrap;">${fmtPct(s.ret)}</div>
+        <div class="${chgClass(s.ret)}" style="white-space:nowrap;">${retPrefix}${fmtPct(s.ret)}</div>
       </div>
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px;">
         <span class="tag">${esc(firstMd)} 신규 매수 추천</span>
         <span class="tag ${s.status === "active" ? "good" : "warn"}">${esc(stLbl)}</span>
+        <span class="res-badge ${ev.tone}">${esc(ev.label)}</span>
       </div>
       <div class="sc-sub" style="margin-top:5px;">첫 추천 ${esc(s.firstRec)} ($${s.entryPrice}) → $${s.latestPrice} · SPY ${fmtPct(s.spyRet)} · 알파 <strong class="${chgClass(s.alpha)}">${fmtPct(s.alpha)}</strong></div>
-      ${s.actionSummary ? `<div class="sc-note">${esc(s.actionSummary)}</div>` : ""}
+      ${whyBox}
+      ${winBox}
       ${lossBox}
+      ${checkBox}
+      ${openNote}
       ${s.keyLevel ? `<div class="sc-key"><strong>기준가</strong> · ${esc(s.keyLevel)}</div>` : ""}
       <details class="pick-details">
         <summary>▸ 상세 판단 근거 · 기업 소개 보기</summary>
